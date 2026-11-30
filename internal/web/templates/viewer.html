@@ -1,11 +1,21 @@
-{{template "head" .Title}}
+{{template "head" .}}
 <body class="viewer">
-<header>
-<span class="title">{{.Title}}</span>
-<span class="meta">{{if ne .Version .Current}}version {{.Version}} of {{.Current}}{{else}}v{{.Version}}{{end}}</span>
-<a href="raw" target="_blank" rel="noopener">open raw</a>
-{{if .Private}}<a href="/">dashboard</a>{{end}}
+<header class="viewer-bar">
+<span class="title">{{.Heading}}</span>
+{{if and .Private (gt (len .Versions) 1)}}
+<ui-menu>
+<ui-menu-trigger><button type="button" class="ghost">{{template "icon" "history"}}v{{.Version}}{{if ne .Version .Current}} of {{.Current}}{{end}}</button></ui-menu-trigger>
+<ui-menu-content hidden>
+{{range .Versions}}<ui-menu-item as-child><a href="/a/{{$.Slug}}/{{if ne .N $.Current}}v/{{.N}}/{{end}}">v{{.N}}{{if eq .N $.Current}} (current){{end}}</a></ui-menu-item>{{end}}
+</ui-menu-content>
+</ui-menu>
+{{else}}<span class="badge">{{if ne .Version .Current}}v{{.Version}} of {{.Current}}{{else}}v{{.Version}}{{end}}</span>{{end}}
+<span class="spacer"></span>
+{{if .Private}}<button type="button" class="ghost js-only hide-sm" data-copy="{{.Link}}">{{template "icon" "copy"}}Copy link</button>{{end}}
+<a href="raw" target="_blank" rel="noopener" class="hide-sm">Open raw {{template "icon" "external-link"}}</a>
+{{if .Private}}<a href="/" class="button ghost">Dashboard</a>{{end}}
 </header>
-<iframe src="raw" sandbox="{{.Sandbox}}" title="{{.Title}}"></iframe>
+<iframe src="raw" sandbox="{{.Sandbox}}" title="{{.Heading}}"></iframe>
+{{if .Private}}{{template "toasts"}}{{end}}
 </body>
 </html>

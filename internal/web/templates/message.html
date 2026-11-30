@@ -1,8 +1,9 @@
-{{template "head" .Title}}
-<body class="page">
+{{template "head" .}}
+<body class="center">
 <main class="card">
-<h1>{{.Title}}</h1>
-<p>{{.Text}}</p>
+<h1>{{.Heading}}</h1>
+<p class="muted">{{.Text}}</p>
+{{if .Back}}<a class="button" href="{{.Back}}">Back</a>{{end}}
 </main>
 </body>
 </html>

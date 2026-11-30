@@ -1,12 +1,13 @@
-{{template "head" .Title}}
-<body class="page">
+{{template "head" .}}
+<body class="center">
 <main class="card">
-<h1>{{.Title}}</h1>
-<p>This artifact is protected by a password.</p>
-{{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+<p class="muted">{{template "icon" "lock"}} Protected</p>
+<h1>{{.Heading}}</h1>
+<p class="muted">Enter the password to open this artifact.</p>
+{{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
 <form method="post" action="/a/{{.Slug}}/unlock">
-<label>Password <input type="password" name="password" autocomplete="current-password" autofocus required></label>
-<button type="submit">Open</button>
+<input type="password" name="password" aria-label="Password" placeholder="Password" autocomplete="current-password" autofocus required>
+<button class="primary" type="submit">Open</button>
 </form>
 </main>
 </body>

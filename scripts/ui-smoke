@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Browser smoke test: builds folio, starts a throwaway instance on loopback, and drives it in
+# headless Chromium (tools/uismoke). Needs Go and Chromium on PATH (or CHROME=/path/to/chromium).
+# Chromium needs a fontconfig configuration; on a host without /etc/fonts, set FONTCONFIG_FILE.
+# With Nix, `scripts/ui-smoke --nix [dir]` provides Go, Chromium and fonts.
+#   scripts/ui-smoke [--nix] [screenshot-dir]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if [ "${1:-}" = --nix ]; then
+  shift
+  fc=$(mktemp)
+  trap 'rm -f "$fc"' EXIT
+  printf '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd"><fontconfig><include ignore_missing="yes">%s/etc/fonts/fonts.conf</include><dir>%s/share/fonts</dir></fontconfig>\n' \
+    "$(nix build --no-link --print-out-paths nixpkgs#fontconfig.out)" "$(nix build --no-link --print-out-paths nixpkgs#dejavu_fonts)" >"$fc"
+  FONTCONFIG_FILE=$fc CGO_ENABLED=0 nix shell nixpkgs#go nixpkgs#chromium -c "$0" "$@"
+  exit
+fi
+shots=${1:-}
+chrome=${CHROME:-$(command -v chromium || command -v chromium-browser || command -v google-chrome || true)}
+[ -n "$chrome" ] || { echo "ui-smoke: Chromium not found (set CHROME)" >&2; exit 2; }
+
+work=$(mktemp -d)
+pid=
+cleanup() { [ -n "$pid" ] && kill "$pid" 2>/dev/null; rm -rf "$work"; }
+trap cleanup EXIT
+umask 077
+head -c 48 /dev/urandom | base64 | tr -d '\n' >"$work/token"
+
+CGO_ENABLED=0 go build -o "$work/folio" ./cmd/folio
+priv=127.0.0.1:${FOLIO_SMOKE_PORT:-18390}
+pub=127.0.0.1:$(( ${FOLIO_SMOKE_PORT:-18390} + 1 ))
+(cd "$work" && FOLIO_PRIVATE_ADDR=$priv FOLIO_PRIVATE_BASE_URL=http://$priv \
+  FOLIO_PUBLIC_ADDR=$pub FOLIO_PUBLIC_BASE_URL=http://$pub \
+  FOLIO_OPERATOR_TOKEN_FILE="$work/token" exec ./folio >"$work/folio.log" 2>&1) &
+pid=$!
+for _ in $(seq 50); do curl -fs -o /dev/null "http://$priv/" && break; sleep 0.1; done
+
+[ -n "$shots" ] && mkdir -p "$shots"
+(cd tools/uismoke && go run . -private "http://$priv" -public "http://$pub" \
+  -token-file "$work/token" -chrome "$chrome" ${shots:+-out "$(cd "$OLDPWD" && realpath "$shots")"})

@@ -15,18 +15,28 @@ import (
 
 // Response headers.
 const (
-	viewerCSP = "default-src 'none'; style-src 'self'; img-src 'self'; frame-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
-	pageCSP   = "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+	// Folio's own pages. Public pages never get a script source; private (operator) pages may load
+	// folio's embedded script and nothing else. data: images are the SVG masks in the theme CSS.
+	publicPageCSP  = "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+	privatePageCSP = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 	// Artifact content runs in a sandbox with an opaque origin: never allow-same-origin.
 	sandboxFlags = "allow-scripts allow-popups allow-forms allow-modals allow-downloads"
 	rawCSP       = "sandbox " + sandboxFlags + "; frame-ancestors 'self'"
+)
+
+// The viewer shells may frame the raw artifact from their own origin. The public one has no script.
+const (
+	publicViewerCSP  = publicPageCSP + "; frame-src 'self'"
+	privateViewerCSP = privatePageCSP + "; frame-src 'self'"
 )
 
 func commonHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Robots-Tag", "noindex, nofollow")
-		h.Set("Referrer-Policy", "no-referrer")
+		// same-origin, not no-referrer: under no-referrer Chromium sends "Origin: null" on folio's own
+		// form posts, which the dashboard's origin check must reject. Other sites still get nothing.
+		h.Set("Referrer-Policy", "same-origin")
 		h.Set("X-Content-Type-Options", "nosniff")
 		next.ServeHTTP(w, r)
 	})

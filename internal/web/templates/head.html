@@ -4,7 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>{{.}} · folio</title>
-<link rel="stylesheet" href="/static/folio.css">
+<meta name="color-scheme" content="light dark">
+<meta property="csp-nonce">
+<title>{{.Title}} · folio</title>
+<link rel="stylesheet" href="{{asset "vendor/ui-sdk/web.css"}}">
+<link rel="stylesheet" href="{{asset "ui.css"}}">
+<link rel="stylesheet" href="{{asset "folio.css"}}">
+{{if .Script}}<script type="module" src="{{asset "folio.js"}}"></script>{{end}}
 </head>
 {{end}}
+
+{{define "icon"}}<span class="icon i-{{.}}" aria-hidden="true"></span>{{end}}
+
+{{define "toasts"}}<ui-toast-region>
+<template><ui-toast><ui-toast-title></ui-toast-title><ui-toast-description></ui-toast-description></ui-toast></template>
+</ui-toast-region>{{end}}

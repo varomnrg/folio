@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/varomnrg/folio/internal/artifacts"
 	"github.com/varomnrg/folio/internal/store"
@@ -35,11 +36,26 @@ func (d *dashboard) index(w http.ResponseWriter, r *http.Request) {
 		d.app.page(w, http.StatusInternalServerError, "message", msg("Something went wrong", "Try again in a moment."))
 		return
 	}
-	rows := make([]artifacts.Info, 0, len(list))
-	for _, a := range list {
-		rows = append(rows, d.app.Svc.InfoOf(a))
+	now := d.app.now()
+	type row struct {
+		artifacts.Info
+		Ago string
 	}
-	d.app.page(w, http.StatusOK, "dashboard", map[string]any{"Rows": rows, "Query": q, "PublicEnabled": d.app.Svc.PublicBase != ""})
+	rows := make([]row, 0, len(list))
+	public, expiring := 0, 0
+	for _, a := range list {
+		rows = append(rows, row{Info: d.app.Svc.InfoOf(a), Ago: ago(now, a.UpdatedAt)})
+		if a.Public {
+			public++
+		}
+		if !a.ExpiresAt.IsZero() && !a.Expired(now) && a.ExpiresAt.Sub(now) < 7*24*time.Hour {
+			expiring++
+		}
+	}
+	d.app.privatePage(w, http.StatusOK, "dashboard", map[string]any{
+		"Title": "Artifacts", "Rows": rows, "Query": q, "PublicEnabled": d.app.Svc.PublicBase != "",
+		"Total": len(rows), "PublicCount": public, "ExpiringSoon": expiring,
+	})
 }
 
 func (d *dashboard) detail(w http.ResponseWriter, r *http.Request) {
@@ -54,8 +70,8 @@ func (d *dashboard) detail(w http.ResponseWriter, r *http.Request) {
 		d.app.page(w, http.StatusInternalServerError, "message", msg("Something went wrong", "Try again in a moment."))
 		return
 	}
-	d.app.page(w, http.StatusOK, "detail", map[string]any{
-		"A": d.app.Svc.InfoOf(art), "Versions": versions, "PublicEnabled": d.app.Svc.PublicBase != "",
+	d.app.privatePage(w, http.StatusOK, "detail", map[string]any{
+		"Title": art.Title, "A": d.app.Svc.InfoOf(art), "Versions": versions, "PublicEnabled": d.app.Svc.PublicBase != "",
 		"ConfirmDelete": r.URL.Query().Get("confirm") == "delete",
 	})
 }
@@ -108,5 +124,29 @@ func (d *dashboard) action(w http.ResponseWriter, r *http.Request) {
 		d.app.page(w, http.StatusBadRequest, "message", msg("Could not save", err.Error()))
 		return
 	}
+	// The dashboard's row menu asks to come back to the list; everything else returns to the detail page.
+	if r.PostFormValue("back") == "/" {
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
 	http.Redirect(w, r, "/manage/"+slug, http.StatusSeeOther)
+}
+
+// ago renders a short relative time for the dashboard.
+func ago(now, t time.Time) string {
+	d := now.Sub(t)
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return strconv.Itoa(int(d/time.Minute)) + " min ago"
+	case d < 24*time.Hour:
+		return strconv.Itoa(int(d/time.Hour)) + " h ago"
+	case d < 48*time.Hour:
+		return "yesterday"
+	case d < 30*24*time.Hour:
+		return strconv.Itoa(int(d/(24*time.Hour))) + " days ago"
+	default:
+		return t.UTC().Format("2006-01-02")
+	}
 }

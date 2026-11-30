@@ -52,4 +52,4 @@ or call the dashboard.
 
 ## License
 
-MIT
+MIT. Embedded third-party components are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

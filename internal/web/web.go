@@ -22,9 +22,6 @@ import (
 //go:embed templates/*.html
 var templateFS embed.FS
 
-//go:embed static/folio.css
-var stylesheet []byte
-
 var templates = template.Must(template.New("").Funcs(template.FuncMap{
 	"date": func(t time.Time) string {
 		if t.IsZero() {
@@ -32,7 +29,8 @@ var templates = template.Must(template.New("").Funcs(template.FuncMap{
 		}
 		return t.UTC().Format("2006-01-02 15:04")
 	},
-	"size": humanSize,
+	"size":  humanSize,
+	"asset": assetURL,
 }).ParseFS(templateFS, "templates/*.html"))
 
 // App holds what both routers share.
@@ -72,11 +70,7 @@ func (a *App) common(mux *http.ServeMux) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Write([]byte("User-agent: *\nDisallow: /\n"))
 	})
-	mux.HandleFunc("GET /static/folio.css", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/css; charset=utf-8")
-		w.Header().Set("Cache-Control", "public, max-age=3600")
-		w.Write(stylesheet)
-	})
+	mux.HandleFunc("GET /static/{version}/{path...}", serveStatic)
 }
 
 // PublicHandler serves only public, unexpired artifacts.
@@ -199,11 +193,23 @@ func (a *App) view(w http.ResponseWriter, r *http.Request, s surface, n int, raw
 		w.Write(html)
 		return
 	}
-	w.Header().Set("Content-Security-Policy", viewerCSP)
+	data := map[string]any{
+		"Title": art.Title, "Heading": art.Title, "Slug": art.Slug, "Version": shown, "Current": art.CurrentVer,
+		"Sandbox": sandboxFlags, "Private": !s.public,
+	}
+	if s.public {
+		w.Header().Set("Content-Security-Policy", publicViewerCSP)
+		w.Header().Set("Cache-Control", "private, no-store")
+		a.render(w, http.StatusOK, "viewer", data)
+		return
+	}
+	// Private viewer: version selector and copy link, so it loads folio's script.
+	data["Link"] = a.Svc.InfoOf(art).URL
+	data["Script"] = true
+	data["Versions"], _ = a.Svc.Store.Versions(r.Context(), art.Slug)
+	w.Header().Set("Content-Security-Policy", privateViewerCSP)
 	w.Header().Set("Cache-Control", "private, no-store")
-	a.render(w, http.StatusOK, "viewer", map[string]any{
-		"Title": art.Title, "Version": shown, "Current": art.CurrentVer, "Sandbox": sandboxFlags, "Private": !s.public,
-	})
+	a.render(w, http.StatusOK, "viewer", data)
 }
 
 func (a *App) viewVersion(w http.ResponseWriter, r *http.Request, s surface, raw bool) {
@@ -242,19 +248,30 @@ func (a *App) unlock(w http.ResponseWriter, r *http.Request, s surface) {
 }
 
 func (a *App) lockPage(w http.ResponseWriter, art store.Artifact, errText string, status int) {
-	w.Header().Set("Content-Security-Policy", pageCSP)
+	w.Header().Set("Content-Security-Policy", publicPageCSP)
 	w.Header().Set("Cache-Control", "no-store")
-	a.render(w, status, "locked", map[string]any{"Title": art.Title, "Slug": art.Slug, "Error": errText})
+	a.render(w, status, "locked", map[string]any{"Title": art.Title, "Heading": art.Title, "Slug": art.Slug, "Error": errText})
 }
 
 func (a *App) notFound(w http.ResponseWriter) {
 	a.page(w, http.StatusNotFound, "message", msg("Not found", "There is nothing here."))
 }
 
-func msg(title, text string) map[string]any { return map[string]any{"Title": title, "Text": text} }
+func msg(title, text string) map[string]any {
+	return map[string]any{"Title": title, "Heading": title, "Text": text}
+}
 
+// page renders a script-free page (messages, errors): safe on both routers.
 func (a *App) page(w http.ResponseWriter, status int, name string, data any) {
-	w.Header().Set("Content-Security-Policy", pageCSP)
+	w.Header().Set("Content-Security-Policy", publicPageCSP)
+	a.render(w, status, name, data)
+}
+
+// privatePage renders an operator page that loads folio's own script.
+func (a *App) privatePage(w http.ResponseWriter, status int, name string, data map[string]any) {
+	data["Script"] = true
+	w.Header().Set("Content-Security-Policy", privatePageCSP)
+	w.Header().Set("Cache-Control", "no-store")
 	a.render(w, status, name, data)
 }
 

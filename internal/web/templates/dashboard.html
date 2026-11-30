@@ -1,32 +1,52 @@
-{{template "head" "Artifacts"}}
-<body class="page">
-<main class="wide">
-<h1>folio</h1>
-<form method="get" action="/" class="search">
-<input type="search" name="q" value="{{.Query}}" placeholder="Filter by title or slug">
-<button type="submit">Filter</button>
+{{template "head" .}}
+<body>
+<div class="shell">
+<header class="top">
+<a class="brand" href="/">folio</a>
+<form class="search" method="get" action="/" role="search">
+<input type="search" name="q" value="{{.Query}}" placeholder="Search artifacts" aria-label="Search artifacts">
+<button type="submit" class="no-js">Search</button>
 </form>
+</header>
+
 {{if .Rows}}
-<table>
-<thead><tr><th>Title</th><th>Slug</th><th>Visibility</th><th>Password</th><th>Expires</th><th>Versions</th><th>Size</th><th>Updated</th></tr></thead>
+<p class="summary">{{.Total}} artifact{{if ne .Total 1}}s{{end}} · {{.PublicCount}} public{{if .ExpiringSoon}} · {{.ExpiringSoon}} expiring this week{{end}}{{if .Query}} · matching “{{.Query}}”{{end}}</p>
+<table class="list">
+<thead><tr><th>Artifact</th><th>Visibility</th><th>Password</th><th>Ver.</th><th>Updated</th><th><span class="sr-only">Actions</span></th></tr></thead>
 <tbody>
 {{range .Rows}}
 <tr{{if .Expired}} class="expired"{{end}}>
-<td><a href="/manage/{{.Slug}}">{{.Title}}</a></td>
-<td><a href="/a/{{.Slug}}/">{{.Slug}}</a></td>
-<td>{{if .Public}}<span class="badge public">public</span>{{else}}<span class="badge">private</span>{{end}}</td>
-<td>{{if .HasPassword}}yes{{else}}no{{end}}</td>
-<td>{{if .Expired}}expired{{else if .ExpiresAt}}{{.ExpiresAt}}{{else}}never{{end}}</td>
-<td>{{.Version}}</td>
-<td>{{size .SizeBytes}}</td>
-<td>{{.UpdatedAt}}</td>
+<td><a class="title" href="/a/{{.Slug}}/">{{.Title}}</a><span class="slug">{{.Slug}}</span></td>
+<td class="meta">{{if .Expired}}<span class="badge expired">Expired</span>{{else if .Public}}<span class="badge public">{{template "icon" "globe"}}Public</span>{{else}}<span class="badge">Private</span>{{end}}</td>
+<td class="meta">{{if .HasPassword}}{{template "icon" "lock"}}<span class="sr-only">Password</span>{{else}}<span class="muted">—</span>{{end}}</td>
+<td class="meta">v{{.Version}}</td>
+<td class="meta muted" title="{{.UpdatedAt}}">{{.Ago}}</td>
+<td class="actions">
+<a class="button ghost no-js" href="/manage/{{.Slug}}">Manage</a>
+<ui-menu class="js-only">
+<ui-menu-trigger><button class="ghost" type="button" aria-label="Actions for {{.Title}}">{{template "icon" "ellipsis"}}</button></ui-menu-trigger>
+<ui-menu-content hidden>
+<ui-menu-item as-child><a href="/a/{{.Slug}}/">Open</a></ui-menu-item>
+<ui-menu-item as-child><a href="/manage/{{.Slug}}">Manage</a></ui-menu-item>
+<ui-menu-item data-copy="{{.URL}}">Copy private link</ui-menu-item>
+{{if .PublicURL}}<ui-menu-item data-copy="{{.PublicURL}}">Copy public link</ui-menu-item>{{end}}
+{{if $.PublicEnabled}}<ui-menu-item data-submit="vis-{{.Slug}}">{{if .Public}}Make private{{else}}Make public{{end}}</ui-menu-item>{{end}}
+<ui-menu-separator></ui-menu-separator>
+<ui-menu-item as-child><a href="/manage/{{.Slug}}?confirm=delete" class="danger-text">Delete…</a></ui-menu-item>
+</ui-menu-content>
+</ui-menu>
+<form id="vis-{{.Slug}}" method="post" action="/api/artifacts/{{.Slug}}" hidden><input type="hidden" name="action" value="{{if .Public}}unpublish{{else}}publish{{end}}"><input type="hidden" name="back" value="/"></form>
+</td>
 </tr>
 {{end}}
 </tbody>
 </table>
+{{else if .Query}}
+<div class="empty"><h2>No matches</h2><p>Nothing matches “{{.Query}}”. <a href="/">Show all</a></p></div>
 {{else}}
-<p>No artifacts{{if .Query}} match “{{.Query}}”{{end}}.</p>
+<div class="empty"><h2>No artifacts yet</h2><p>Ask an agent with the folio MCP server to publish one.<br>They’re private until you make them public.</p></div>
 {{end}}
-</main>
+</div>
+{{template "toasts"}}
 </body>
 </html>

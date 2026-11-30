@@ -1,52 +1,88 @@
-{{template "head" .A.Title}}
-<body class="page">
-<main class="wide">
-<p><a href="/">← all artifacts</a></p>
+{{template "head" .}}
+<body>
+<div class="shell">
+<header class="top"><a class="brand" href="/">folio</a></header>
+<p class="crumbs"><a href="/">← All artifacts</a></p>
+
+<div class="head">
 <h1>{{.A.Title}}</h1>
-<p>{{if .A.Public}}<span class="badge public">public</span>{{else}}<span class="badge">private</span>{{end}}
-{{if .A.HasPassword}}<span class="badge">password</span>{{end}}
-{{if .A.Expired}}<span class="badge expired">expired</span>{{else if .A.ExpiresAt}}<span class="badge">expires {{.A.ExpiresAt}}</span>{{end}}</p>
-
-<h2>Links</h2>
-<label>Private <input readonly value="{{.A.URL}}"></label> <a href="/a/{{.A.Slug}}/">open</a>
-{{if .A.PublicURL}}<label>Public <input readonly value="{{.A.PublicURL}}"></label> <a href="{{.A.PublicURL}}">open</a>{{end}}
-
-<h2>Manage</h2>
-<div class="actions">
-{{if .PublicEnabled}}
-<form method="post" action="/api/artifacts/{{.A.Slug}}">
-{{if .A.Public}}<button name="action" value="unpublish">Make private</button>{{else}}<button name="action" value="publish">Make public</button>{{end}}
-</form>
-{{end}}
-<form method="post" action="/api/artifacts/{{.A.Slug}}">
-<input type="password" name="password" placeholder="New password" autocomplete="new-password">
-<button name="action" value="set-password">Set password</button>
-</form>
-{{if .A.HasPassword}}<form method="post" action="/api/artifacts/{{.A.Slug}}"><button name="action" value="clear-password">Remove password</button></form>{{end}}
-<form method="post" action="/api/artifacts/{{.A.Slug}}">
-<input type="number" name="days" min="1" max="3650" placeholder="Days">
-<button name="action" value="set-expiry">Set expiry</button>
-</form>
-{{if .A.ExpiresAt}}<form method="post" action="/api/artifacts/{{.A.Slug}}"><button name="action" value="clear-expiry">Keep forever</button></form>{{end}}
+{{if .A.Expired}}<span class="badge expired">Expired</span>{{end}}
+{{if .A.HasPassword}}<span class="badge">{{template "icon" "lock"}}Password</span>{{end}}
+<a class="button primary" href="/a/{{.A.Slug}}/">Open {{template "icon" "external-link"}}</a>
 </div>
 
-<h2>Versions</h2>
-<table>
+<section class="card">
+<div class="link-field"><label for="private-link">Private</label><input id="private-link" readonly value="{{.A.URL}}"><button type="button" class="js-only" data-copy="{{.A.URL}}">{{template "icon" "copy"}}Copy</button></div>
+{{if .A.PublicURL}}<div class="link-field"><label for="public-link">Public</label><input id="public-link" readonly value="{{.A.PublicURL}}"><button type="button" class="js-only" data-copy="{{.A.PublicURL}}">{{template "icon" "copy"}}Copy</button></div>{{end}}
+{{if .PublicEnabled}}
+<form class="visibility" method="post" action="/api/artifacts/{{.A.Slug}}">
+<input type="hidden" name="action" value="{{if .A.Public}}unpublish{{else}}publish{{end}}">
+<label class="js-only switch-label">
+<ui-switch data-autosubmit {{if .A.Public}}default-checked{{end}} aria-label="Public"><ui-switch-thumb></ui-switch-thumb></ui-switch>
+{{if .A.Public}}Public — anyone with the link can view{{else}}Private — only your network can view{{end}}
+</label>
+<button type="submit" class="no-js">{{if .A.Public}}Make private{{else}}Make public{{end}}</button>
+</form>
+{{end}}
+</section>
+
+<ui-tabs default-value="settings">
+<ui-tabs-list aria-label="Artifact">
+<ui-tabs-tab value="settings"><button type="button">Settings</button></ui-tabs-tab>
+<ui-tabs-tab value="versions"><button type="button">Versions ({{len .Versions}})</button></ui-tabs-tab>
+</ui-tabs-list>
+
+<ui-tabs-panel value="settings">
+<h2 class="no-js">Settings</h2>
+<div class="row">
+<form method="post" action="/api/artifacts/{{.A.Slug}}">
+<input type="password" name="password" placeholder="New password" aria-label="New password" autocomplete="new-password">
+<button name="action" value="set-password">Set password</button>
+</form>
+{{if .A.HasPassword}}<form method="post" action="/api/artifacts/{{.A.Slug}}"><button name="action" value="clear-password">{{template "icon" "lock-open"}}Remove password</button></form>{{end}}
+</div>
+<div class="row">
+<form method="post" action="/api/artifacts/{{.A.Slug}}">
+<input type="number" name="days" min="1" max="3650" placeholder="Days" aria-label="Expire after days" class="days">
+<button name="action" value="set-expiry">Set expiry</button>
+</form>
+{{if .A.ExpiresAt}}<span class="muted">Expires {{.A.ExpiresAt}}</span><form method="post" action="/api/artifacts/{{.A.Slug}}"><button name="action" value="clear-expiry">Keep forever</button></form>{{end}}
+</div>
+</ui-tabs-panel>
+
+<ui-tabs-panel value="versions">
+<h2 class="no-js">Versions</h2>
+<table class="versions">
 <thead><tr><th>Version</th><th>Size</th><th>Created</th></tr></thead>
 <tbody>
-{{range .Versions}}<tr><td><a href="/a/{{$.A.Slug}}/v/{{.N}}/">v{{.N}}</a></td><td>{{size .SizeBytes}}</td><td>{{date .CreatedAt}}</td></tr>{{end}}
+{{range .Versions}}<tr><td><a href="/a/{{$.A.Slug}}/v/{{.N}}/">v{{.N}}</a>{{if eq .N $.A.Version}} <span class="badge">current</span>{{end}}</td><td>{{size .SizeBytes}}</td><td class="muted">{{date .CreatedAt}}</td></tr>{{end}}
 </tbody>
 </table>
+</ui-tabs-panel>
+</ui-tabs>
 
-<h2>Delete</h2>
+<section class="danger-zone">
+<form id="delete-form" method="post" action="/api/artifacts/{{.A.Slug}}"><input type="hidden" name="action" value="delete"></form>
 {{if .ConfirmDelete}}
-<form method="post" action="/api/artifacts/{{.A.Slug}}" class="danger">
-<p>Delete “{{.A.Title}}” and all its versions? This cannot be undone.</p>
-<button name="action" value="delete">Delete permanently</button> <a href="/manage/{{.A.Slug}}">Cancel</a>
-</form>
+<div class="card"><p><b>Delete “{{.A.Title}}” and all {{len .Versions}} version{{if ne (len .Versions) 1}}s{{end}}?</b> This cannot be undone.</p>
+<div class="row"><a class="button" href="/manage/{{.A.Slug}}">Cancel</a><button class="danger solid" form="delete-form">{{template "icon" "trash-2"}}Delete permanently</button></div></div>
 {{else}}
-<p><a href="/manage/{{.A.Slug}}?confirm=delete">Delete this artifact…</a></p>
+<a class="button danger no-js" href="/manage/{{.A.Slug}}?confirm=delete">{{template "icon" "trash-2"}}Delete…</a>
+<ui-alert-dialog class="js-only" data-confirm-form="delete-form">
+<ui-alert-dialog-trigger><button type="button" class="danger">{{template "icon" "trash-2"}}Delete…</button></ui-alert-dialog-trigger>
+<ui-alert-dialog-backdrop hidden></ui-alert-dialog-backdrop>
+<ui-alert-dialog-content hidden>
+<ui-alert-dialog-title>Delete “{{.A.Title}}”?</ui-alert-dialog-title>
+<ui-alert-dialog-description>All {{len .Versions}} version{{if ne (len .Versions) 1}}s are{{else}} is{{end}} removed. This cannot be undone.</ui-alert-dialog-description>
+<div class="row end">
+<ui-alert-dialog-close><button type="button">Cancel</button></ui-alert-dialog-close>
+<ui-alert-dialog-close value="confirm"><button type="button" class="danger solid">Delete</button></ui-alert-dialog-close>
+</div>
+</ui-alert-dialog-content>
+</ui-alert-dialog>
 {{end}}
-</main>
+</section>
+</div>
+{{template "toasts"}}
 </body>
 </html>
