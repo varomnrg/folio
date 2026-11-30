@@ -1,0 +1,52 @@
+{{template "head" .A.Title}}
+<body class="page">
+<main class="wide">
+<p><a href="/">← all artifacts</a></p>
+<h1>{{.A.Title}}</h1>
+<p>{{if .A.Public}}<span class="badge public">public</span>{{else}}<span class="badge">private</span>{{end}}
+{{if .A.HasPassword}}<span class="badge">password</span>{{end}}
+{{if .A.Expired}}<span class="badge expired">expired</span>{{else if .A.ExpiresAt}}<span class="badge">expires {{.A.ExpiresAt}}</span>{{end}}</p>
+
+<h2>Links</h2>
+<label>Private <input readonly value="{{.A.URL}}"></label> <a href="/a/{{.A.Slug}}/">open</a>
+{{if .A.PublicURL}}<label>Public <input readonly value="{{.A.PublicURL}}"></label> <a href="{{.A.PublicURL}}">open</a>{{end}}
+
+<h2>Manage</h2>
+<div class="actions">
+{{if .PublicEnabled}}
+<form method="post" action="/api/artifacts/{{.A.Slug}}">
+{{if .A.Public}}<button name="action" value="unpublish">Make private</button>{{else}}<button name="action" value="publish">Make public</button>{{end}}
+</form>
+{{end}}
+<form method="post" action="/api/artifacts/{{.A.Slug}}">
+<input type="password" name="password" placeholder="New password" autocomplete="new-password">
+<button name="action" value="set-password">Set password</button>
+</form>
+{{if .A.HasPassword}}<form method="post" action="/api/artifacts/{{.A.Slug}}"><button name="action" value="clear-password">Remove password</button></form>{{end}}
+<form method="post" action="/api/artifacts/{{.A.Slug}}">
+<input type="number" name="days" min="1" max="3650" placeholder="Days">
+<button name="action" value="set-expiry">Set expiry</button>
+</form>
+{{if .A.ExpiresAt}}<form method="post" action="/api/artifacts/{{.A.Slug}}"><button name="action" value="clear-expiry">Keep forever</button></form>{{end}}
+</div>
+
+<h2>Versions</h2>
+<table>
+<thead><tr><th>Version</th><th>Size</th><th>Created</th></tr></thead>
+<tbody>
+{{range .Versions}}<tr><td><a href="/a/{{$.A.Slug}}/v/{{.N}}/">v{{.N}}</a></td><td>{{size .SizeBytes}}</td><td>{{date .CreatedAt}}</td></tr>{{end}}
+</tbody>
+</table>
+
+<h2>Delete</h2>
+{{if .ConfirmDelete}}
+<form method="post" action="/api/artifacts/{{.A.Slug}}" class="danger">
+<p>Delete “{{.A.Title}}” and all its versions? This cannot be undone.</p>
+<button name="action" value="delete">Delete permanently</button> <a href="/manage/{{.A.Slug}}">Cancel</a>
+</form>
+{{else}}
+<p><a href="/manage/{{.A.Slug}}?confirm=delete">Delete this artifact…</a></p>
+{{end}}
+</main>
+</body>
+</html>

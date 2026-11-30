@@ -1,0 +1,182 @@
+// Package artifacts holds the operations shared by MCP tools and the dashboard: validation,
+// password hashing, expiry and link building on top of the store.
+package artifacts
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/varomnrg/folio/internal/password"
+	"github.com/varomnrg/folio/internal/store"
+)
+
+const maxExpiryDays = 3650
+
+// Service performs artifact operations.
+type Service struct {
+	Store       *store.Store
+	PrivateBase string
+	PublicBase  string // empty when no public listener
+	MaxBytes    int64
+	Now         func() time.Time
+}
+
+// Info is an artifact's metadata as returned to agents and the dashboard.
+type Info struct {
+	Slug        string `json:"slug"`
+	Title       string `json:"title"`
+	Version     int    `json:"version"`
+	URL         string `json:"url"`
+	PublicURL   string `json:"public_url,omitempty"`
+	Public      bool   `json:"public"`
+	HasPassword bool   `json:"has_password"`
+	ExpiresAt   string `json:"expires_at,omitempty"`
+	Expired     bool   `json:"expired,omitempty"`
+	SizeBytes   int64  `json:"size_bytes"`
+	UpdatedAt   string `json:"updated_at"`
+}
+
+// InfoOf converts store metadata to Info.
+func (s *Service) InfoOf(a store.Artifact) Info {
+	i := Info{
+		Slug: a.Slug, Title: a.Title, Version: a.CurrentVer, Public: a.Public,
+		HasPassword: a.HasPassword(), SizeBytes: a.SizeBytes,
+		URL:       s.PrivateBase + "/a/" + a.Slug + "/",
+		UpdatedAt: a.UpdatedAt.UTC().Format(time.RFC3339),
+		Expired:   a.Expired(s.Now()),
+	}
+	if a.Public && s.PublicBase != "" {
+		i.PublicURL = s.PublicBase + "/a/" + a.Slug + "/"
+	}
+	if !a.ExpiresAt.IsZero() {
+		i.ExpiresAt = a.ExpiresAt.UTC().Format(time.RFC3339)
+	}
+	return i
+}
+
+func (s *Service) checkHTML(html string) error {
+	if strings.TrimSpace(html) == "" {
+		return errors.New("html is empty")
+	}
+	if int64(len(html)) > s.MaxBytes {
+		return fmt.Errorf("html is %d bytes; the limit is %d", len(html), s.MaxBytes)
+	}
+	if !utf8.ValidString(html) {
+		return errors.New("html must be UTF-8 text")
+	}
+	return nil
+}
+
+func (s *Service) expiry(days int) (time.Time, error) {
+	if days < 0 || days > maxExpiryDays {
+		return time.Time{}, fmt.Errorf("expires_in_days must be between 0 and %d", maxExpiryDays)
+	}
+	if days == 0 {
+		return time.Time{}, nil
+	}
+	return s.Now().Add(time.Duration(days) * 24 * time.Hour), nil
+}
+
+func checkTitle(t string) (string, error) {
+	t = strings.TrimSpace(t)
+	if t == "" {
+		return "", errors.New("title is required")
+	}
+	if utf8.RuneCountInString(t) > 200 {
+		return "", errors.New("title must be at most 200 characters")
+	}
+	return t, nil
+}
+
+// PublishInput creates an artifact.
+type PublishInput struct {
+	Title         string
+	HTML          string
+	Slug          string
+	Public        bool
+	Password      string
+	ExpiresInDays int
+}
+
+// Publish creates a new artifact and returns its info.
+func (s *Service) Publish(ctx context.Context, in PublishInput) (Info, error) {
+	title, err := checkTitle(in.Title)
+	if err != nil {
+		return Info{}, err
+	}
+	if err := s.checkHTML(in.HTML); err != nil {
+		return Info{}, err
+	}
+	exp, err := s.expiry(in.ExpiresInDays)
+	if err != nil {
+		return Info{}, err
+	}
+	var hash string
+	if in.Password != "" {
+		if hash, err = password.Hash(in.Password); err != nil {
+			return Info{}, err
+		}
+	}
+	a, err := s.Store.Create(ctx, store.CreateInput{
+		Title: title, HTML: []byte(in.HTML), Slug: in.Slug, Public: in.Public,
+		PasswordHash: hash, ExpiresAt: exp,
+	})
+	if err != nil {
+		return Info{}, err
+	}
+	return s.InfoOf(a), nil
+}
+
+// UpdateInput changes an artifact; nil fields are unchanged.
+type UpdateInput struct {
+	HTML          *string
+	Title         *string
+	Public        *bool
+	Password      *string // "" clears
+	ExpiresInDays *int    // 0 clears
+}
+
+// Update applies in and returns the new info.
+func (s *Service) Update(ctx context.Context, slug string, in UpdateInput) (Info, error) {
+	var u store.UpdateInput
+	if in.HTML != nil {
+		if err := s.checkHTML(*in.HTML); err != nil {
+			return Info{}, err
+		}
+		u.HTML = []byte(*in.HTML)
+	}
+	if in.Title != nil {
+		t, err := checkTitle(*in.Title)
+		if err != nil {
+			return Info{}, err
+		}
+		u.Title = &t
+	}
+	u.Public = in.Public
+	if in.Password != nil {
+		hash := ""
+		if *in.Password != "" {
+			var err error
+			if hash, err = password.Hash(*in.Password); err != nil {
+				return Info{}, err
+			}
+		}
+		u.PasswordHash = &hash
+	}
+	if in.ExpiresInDays != nil {
+		exp, err := s.expiry(*in.ExpiresInDays)
+		if err != nil {
+			return Info{}, err
+		}
+		u.ExpiresAt = &exp
+	}
+	a, err := s.Store.Update(ctx, slug, u)
+	if err != nil {
+		return Info{}, err
+	}
+	return s.InfoOf(a), nil
+}

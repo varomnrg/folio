@@ -1,0 +1,13 @@
+{{template "head" .Title}}
+<body class="page">
+<main class="card">
+<h1>{{.Title}}</h1>
+<p>This artifact is protected by a password.</p>
+{{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+<form method="post" action="/a/{{.Slug}}/unlock">
+<label>Password <input type="password" name="password" autocomplete="current-password" autofocus required></label>
+<button type="submit">Open</button>
+</form>
+</main>
+</body>
+</html>

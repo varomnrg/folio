@@ -2,20 +2,113 @@
 package main
 
 import (
-	"log"
+	"context"
+	"errors"
+	"log/slog"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/varomnrg/folio/internal/artifacts"
+	"github.com/varomnrg/folio/internal/config"
+	"github.com/varomnrg/folio/internal/mcpserver"
+	"github.com/varomnrg/folio/internal/store"
+	"github.com/varomnrg/folio/internal/web"
 )
 
+var version = "dev"
+
 func main() {
-	addr := os.Getenv("FOLIO_PRIVATE_ADDR")
-	if addr == "" {
-		addr = "127.0.0.1:8080"
+	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	if err := run(log); err != nil {
+		log.Error("folio stopped", "err", err)
+		os.Exit(1)
 	}
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte("ok"))
-	})
-	log.Printf("folio listening on %s", addr)
-	log.Fatal(http.ListenAndServe(addr, mux))
+}
+
+func run(log *slog.Logger) error {
+	cfg, warnings, err := config.Load(os.Getenv)
+	if err != nil {
+		return err
+	}
+	for _, w := range warnings {
+		log.Warn(w)
+	}
+	st, err := store.Open(cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+
+	svc := &artifacts.Service{Store: st, PrivateBase: cfg.PrivateBaseURL, MaxBytes: cfg.MaxArtifactBytes, Now: time.Now}
+	if cfg.PublicEnabled() {
+		svc.PublicBase = cfg.PublicBaseURL
+	}
+	var mcpHandler http.Handler
+	if cfg.MCPEnabled() {
+		mcpserver.Version = version
+		// Room for a maximum-size artifact JSON-escaped plus the envelope.
+		mcpHandler = mcpserver.Handler(svc, cfg.OperatorToken, cfg.MaxArtifactBytes*2+64<<10)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	app, err := web.NewApp(ctx, svc, mcpHandler, cfg.PublicClientIPHeader, log)
+	if err != nil {
+		return err
+	}
+
+	servers := []*http.Server{newServer(cfg.PrivateAddr, app.PrivateHandler(cfg.PrivateBaseURL))}
+	if cfg.PublicEnabled() {
+		servers = append(servers, newServer(cfg.PublicAddr, app.PublicHandler(cfg.PublicBaseURL)))
+	}
+	errs := make(chan error, len(servers))
+	for _, s := range servers {
+		log.Info("listening", "addr", s.Addr)
+		go func(s *http.Server) {
+			if err := s.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+				errs <- err
+			}
+		}(s)
+	}
+
+	go sweep(ctx, st, log)
+
+	select {
+	case <-ctx.Done():
+	case err = <-errs:
+	}
+	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	for _, s := range servers {
+		_ = s.Shutdown(shutdown)
+	}
+	return err
+}
+
+func newServer(addr string, h http.Handler) *http.Server {
+	return &http.Server{
+		Addr: addr, Handler: h,
+		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 60 * time.Second,
+		WriteTimeout: 120 * time.Second, IdleTimeout: 120 * time.Second, MaxHeaderBytes: 64 << 10,
+	}
+}
+
+// sweep deletes artifacts more than seven days past their expiry, hourly.
+func sweep(ctx context.Context, st *store.Store, log *slog.Logger) {
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		if n, err := st.SweepExpired(ctx, 7*24*time.Hour); err != nil {
+			log.Error("expiry sweep", "err", err)
+		} else if n > 0 {
+			log.Info("expiry sweep", "deleted", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }

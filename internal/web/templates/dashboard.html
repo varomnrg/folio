@@ -1,0 +1,32 @@
+{{template "head" "Artifacts"}}
+<body class="page">
+<main class="wide">
+<h1>folio</h1>
+<form method="get" action="/" class="search">
+<input type="search" name="q" value="{{.Query}}" placeholder="Filter by title or slug">
+<button type="submit">Filter</button>
+</form>
+{{if .Rows}}
+<table>
+<thead><tr><th>Title</th><th>Slug</th><th>Visibility</th><th>Password</th><th>Expires</th><th>Versions</th><th>Size</th><th>Updated</th></tr></thead>
+<tbody>
+{{range .Rows}}
+<tr{{if .Expired}} class="expired"{{end}}>
+<td><a href="/manage/{{.Slug}}">{{.Title}}</a></td>
+<td><a href="/a/{{.Slug}}/">{{.Slug}}</a></td>
+<td>{{if .Public}}<span class="badge public">public</span>{{else}}<span class="badge">private</span>{{end}}</td>
+<td>{{if .HasPassword}}yes{{else}}no{{end}}</td>
+<td>{{if .Expired}}expired{{else if .ExpiresAt}}{{.ExpiresAt}}{{else}}never{{end}}</td>
+<td>{{.Version}}</td>
+<td>{{size .SizeBytes}}</td>
+<td>{{.UpdatedAt}}</td>
+</tr>
+{{end}}
+</tbody>
+</table>
+{{else}}
+<p>No artifacts{{if .Query}} match “{{.Query}}”{{end}}.</p>
+{{end}}
+</main>
+</body>
+</html>

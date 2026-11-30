@@ -1,0 +1,278 @@
+// Package web serves folio's two HTTP surfaces. The private router is the operator surface
+// (dashboard, MCP, every artifact and version). The public router serves only artifacts marked
+// public and has no operator routes at all.
+package web
+
+import (
+	"context"
+	"embed"
+	"errors"
+	"html/template"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/varomnrg/folio/internal/artifacts"
+	"github.com/varomnrg/folio/internal/password"
+	"github.com/varomnrg/folio/internal/store"
+)
+
+//go:embed templates/*.html
+var templateFS embed.FS
+
+//go:embed static/folio.css
+var stylesheet []byte
+
+var templates = template.Must(template.New("").Funcs(template.FuncMap{
+	"date": func(t time.Time) string {
+		if t.IsZero() {
+			return ""
+		}
+		return t.UTC().Format("2006-01-02 15:04")
+	},
+	"size": humanSize,
+}).ParseFS(templateFS, "templates/*.html"))
+
+// App holds what both routers share.
+type App struct {
+	Svc            *artifacts.Service
+	UnlockKey      []byte
+	Log            *slog.Logger
+	MCP            http.Handler // nil disables /mcp
+	PublicIPHeader string
+	limiter        *limiter
+}
+
+// NewApp prepares the shared state.
+func NewApp(ctx context.Context, svc *artifacts.Service, mcpHandler http.Handler, publicIPHeader string, log *slog.Logger) (*App, error) {
+	key, err := svc.Store.UnlockKey(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &App{Svc: svc, UnlockKey: key, Log: log, MCP: mcpHandler, PublicIPHeader: publicIPHeader, limiter: newLimiter(10, time.Minute)}, nil
+}
+
+func (a *App) now() time.Time { return a.Svc.Now() }
+
+// surface distinguishes the two routers for viewing rules.
+type surface struct {
+	public   bool
+	ipHeader string
+	secure   bool
+}
+
+func (a *App) common(mux *http.ServeMux) {
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Write([]byte("ok"))
+	})
+	mux.HandleFunc("GET /robots.txt", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Write([]byte("User-agent: *\nDisallow: /\n"))
+	})
+	mux.HandleFunc("GET /static/folio.css", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		w.Write(stylesheet)
+	})
+}
+
+// PublicHandler serves only public, unexpired artifacts.
+func (a *App) PublicHandler(baseURL string) http.Handler {
+	s := surface{public: true, ipHeader: a.PublicIPHeader, secure: strings.HasPrefix(baseURL, "https://")}
+	mux := http.NewServeMux()
+	a.common(mux)
+	mux.HandleFunc("GET /a/{slug}/{$}", func(w http.ResponseWriter, r *http.Request) { a.view(w, r, s, 0, false) })
+	mux.HandleFunc("GET /a/{slug}/raw", func(w http.ResponseWriter, r *http.Request) { a.view(w, r, s, 0, true) })
+	mux.HandleFunc("POST /a/{slug}/unlock", func(w http.ResponseWriter, r *http.Request) { a.unlock(w, r, s) })
+	mux.HandleFunc("GET /a/{slug}", redirectSlash)
+	return a.wrap(mux, "public")
+}
+
+// PrivateHandler serves the operator surface.
+func (a *App) PrivateHandler(baseURL string) http.Handler {
+	s := surface{public: false, secure: strings.HasPrefix(baseURL, "https://")}
+	mux := http.NewServeMux()
+	a.common(mux)
+	mux.HandleFunc("GET /a/{slug}/{$}", func(w http.ResponseWriter, r *http.Request) { a.view(w, r, s, 0, false) })
+	mux.HandleFunc("GET /a/{slug}/raw", func(w http.ResponseWriter, r *http.Request) { a.view(w, r, s, 0, true) })
+	mux.HandleFunc("GET /a/{slug}/v/{n}/{$}", func(w http.ResponseWriter, r *http.Request) { a.viewVersion(w, r, s, false) })
+	mux.HandleFunc("GET /a/{slug}/v/{n}/raw", func(w http.ResponseWriter, r *http.Request) { a.viewVersion(w, r, s, true) })
+	mux.HandleFunc("POST /a/{slug}/unlock", func(w http.ResponseWriter, r *http.Request) { a.unlock(w, r, s) })
+	mux.HandleFunc("GET /a/{slug}", redirectSlash)
+	d := &dashboard{app: a, origin: baseURL}
+	mux.HandleFunc("GET /{$}", d.index)
+	mux.HandleFunc("GET /manage/{slug}", d.detail)
+	mux.HandleFunc("POST /api/artifacts/{slug}", d.sameOrigin(d.action))
+	if a.MCP != nil {
+		mux.Handle("/mcp", a.MCP)
+	}
+	return a.wrap(mux, "private")
+}
+
+func redirectSlash(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, "/a/"+r.PathValue("slug")+"/", http.StatusMovedPermanently)
+}
+
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(code int) { w.status = code; w.ResponseWriter.WriteHeader(code) }
+func (w *statusWriter) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// wrap adds common headers and a request log line that never carries paths, slugs, queries,
+// headers, cookies or bodies.
+func (a *App) wrap(mux *http.ServeMux, name string) http.Handler {
+	h := commonHeaders(mux)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		sw := &statusWriter{ResponseWriter: w, status: 200}
+		h.ServeHTTP(sw, r)
+		_, pattern := mux.Handler(r)
+		a.Log.Info("request", "listener", name, "method", r.Method, "route", pattern, "status", sw.status, "ms", time.Since(start).Milliseconds())
+	})
+}
+
+// load fetches an artifact visible on surface s, writing the error page when it is not.
+func (a *App) load(w http.ResponseWriter, r *http.Request, s surface) (store.Artifact, bool) {
+	art, err := a.Svc.Store.Get(r.Context(), r.PathValue("slug"))
+	if err != nil {
+		if !errors.Is(err, store.ErrNotFound) {
+			a.Log.Error("load artifact", "err", err)
+			a.page(w, http.StatusInternalServerError, "message", msg("Something went wrong", "Try again in a moment."))
+			return art, false
+		}
+		a.notFound(w)
+		return art, false
+	}
+	if s.public && !art.Public {
+		a.notFound(w)
+		return art, false
+	}
+	if art.Expired(a.now()) {
+		if s.public {
+			a.notFound(w)
+		} else {
+			a.page(w, http.StatusGone, "message", msg("Expired", "This artifact has expired and will be deleted soon."))
+		}
+		return art, false
+	}
+	return art, true
+}
+
+func (a *App) unlocked(r *http.Request, art store.Artifact) bool {
+	if !art.HasPassword() {
+		return true
+	}
+	c, err := r.Cookie(cookieName(art.Slug))
+	return err == nil && validUnlock(a.UnlockKey, art.Slug, art.SessionEpoch, c.Value, a.now())
+}
+
+func (a *App) view(w http.ResponseWriter, r *http.Request, s surface, n int, raw bool) {
+	art, ok := a.load(w, r, s)
+	if !ok {
+		return
+	}
+	if !a.unlocked(r, art) {
+		a.lockPage(w, art, "", http.StatusUnauthorized)
+		return
+	}
+	html, shown, err := a.Svc.Store.HTML(r.Context(), art.Slug, n)
+	if err != nil {
+		a.notFound(w)
+		return
+	}
+	if raw {
+		h := w.Header()
+		h.Set("Content-Type", "text/html; charset=utf-8")
+		h.Set("Content-Security-Policy", rawCSP)
+		h.Set("Cache-Control", "private, no-store")
+		w.Write(html)
+		return
+	}
+	w.Header().Set("Content-Security-Policy", viewerCSP)
+	w.Header().Set("Cache-Control", "private, no-store")
+	a.render(w, http.StatusOK, "viewer", map[string]any{
+		"Title": art.Title, "Version": shown, "Current": art.CurrentVer, "Sandbox": sandboxFlags, "Private": !s.public,
+	})
+}
+
+func (a *App) viewVersion(w http.ResponseWriter, r *http.Request, s surface, raw bool) {
+	n, err := strconv.Atoi(r.PathValue("n"))
+	if err != nil || n < 1 {
+		a.notFound(w)
+		return
+	}
+	a.view(w, r, s, n, raw)
+}
+
+func (a *App) unlock(w http.ResponseWriter, r *http.Request, s surface) {
+	art, ok := a.load(w, r, s)
+	if !ok {
+		return
+	}
+	if !art.HasPassword() {
+		http.Redirect(w, r, "/a/"+art.Slug+"/", http.StatusSeeOther)
+		return
+	}
+	if !a.limiter.allow(art.Slug+"|"+clientIP(r, s.ipHeader), a.now()) {
+		a.lockPage(w, art, "Too many attempts. Wait a minute and try again.", http.StatusTooManyRequests)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	if !password.Verify(art.PasswordHash, r.PostFormValue("password")) {
+		a.lockPage(w, art, "That password is not right.", http.StatusUnauthorized)
+		return
+	}
+	value, _ := makeUnlock(a.UnlockKey, art.Slug, art.SessionEpoch, a.now())
+	http.SetCookie(w, &http.Cookie{
+		Name: cookieName(art.Slug), Value: value, Path: "/a/" + art.Slug + "/", MaxAge: int(unlockTTL / time.Second),
+		HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteLaxMode,
+	})
+	http.Redirect(w, r, "/a/"+art.Slug+"/", http.StatusSeeOther)
+}
+
+func (a *App) lockPage(w http.ResponseWriter, art store.Artifact, errText string, status int) {
+	w.Header().Set("Content-Security-Policy", pageCSP)
+	w.Header().Set("Cache-Control", "no-store")
+	a.render(w, status, "locked", map[string]any{"Title": art.Title, "Slug": art.Slug, "Error": errText})
+}
+
+func (a *App) notFound(w http.ResponseWriter) {
+	a.page(w, http.StatusNotFound, "message", msg("Not found", "There is nothing here."))
+}
+
+func msg(title, text string) map[string]any { return map[string]any{"Title": title, "Text": text} }
+
+func (a *App) page(w http.ResponseWriter, status int, name string, data any) {
+	w.Header().Set("Content-Security-Policy", pageCSP)
+	a.render(w, status, name, data)
+}
+
+func (a *App) render(w http.ResponseWriter, status int, name string, data any) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	if err := templates.ExecuteTemplate(w, name+".html", data); err != nil {
+		a.Log.Error("render", "template", name, "err", err)
+	}
+}
+
+func humanSize(n int64) string {
+	switch {
+	case n >= 1<<20:
+		return strconv.FormatFloat(float64(n)/(1<<20), 'f', 1, 64) + " MiB"
+	case n >= 1<<10:
+		return strconv.FormatFloat(float64(n)/(1<<10), 'f', 1, 64) + " KiB"
+	default:
+		return strconv.FormatInt(n, 10) + " B"
+	}
+}

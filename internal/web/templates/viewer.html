@@ -1,0 +1,11 @@
+{{template "head" .Title}}
+<body class="viewer">
+<header>
+<span class="title">{{.Title}}</span>
+<span class="meta">{{if ne .Version .Current}}version {{.Version}} of {{.Current}}{{else}}v{{.Version}}{{end}}</span>
+<a href="raw" target="_blank" rel="noopener">open raw</a>
+{{if .Private}}<a href="/">dashboard</a>{{end}}
+</header>
+<iframe src="raw" sandbox="{{.Sandbox}}" title="{{.Title}}"></iframe>
+</body>
+</html>
