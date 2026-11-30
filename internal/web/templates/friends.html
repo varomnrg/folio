@@ -1,0 +1,55 @@
+{{template "head" .}}
+<body>
+<div class="shell">
+<header class="top"><a class="brand" href="/">folio</a>{{template "opnav" (dict "Members" true)}}<span class="spacer"></span>{{template "theme"}}</header>
+{{if .MailExhausted}}<p class="warning" role="status">Today's email limit is reached. Invites, sign-in links and share notices resume after midnight UTC.</p>{{end}}
+{{if .Notice}}<p class="notice" role="status">{{if eq .Notice "invited"}}Invite sent.{{else if eq .Notice "invited-unsent"}}Saved, but the email was not sent (daily limit). Use Copy invite link.{{else if eq .Notice "resent"}}A new invite was sent; the old link no longer works.{{else if eq .Notice "cancelled"}}Invite cancelled.{{else if eq .Notice "disabled"}}Disabled: they are signed out, their tokens stop working and their artifacts are hidden.{{else if eq .Notice "enabled"}}Enabled again.{{else}}Saved.{{end}}</p>{{end}}
+
+<section class="card">
+<h2>Invite a friend</h2>
+<form class="row wrap" method="post" action="/api/friends">
+<input type="email" name="email" required placeholder="friend@example.com" aria-label="Email" autocomplete="off">
+<input type="text" name="handle" required pattern="[a-z0-9][a-z0-9\-]{1,30}" placeholder="handle" aria-label="Handle (shown as the publisher; cannot change)" autocomplete="off">
+<input type="number" name="quota_mib" min="1" placeholder="{{.DefaultQuotaMiB}} MiB" aria-label="Storage in MiB" class="days">
+<button class="primary" name="action" value="invite">Invite</button>
+</form>
+<p class="muted">They get an email with a link that works once, for 7 days. The handle is shown as the publisher of their pages and cannot be changed.</p>
+</section>
+
+{{if .Rows}}
+<table class="list">
+<thead><tr><th>Friend</th><th>Status</th><th>Storage</th><th>Artifacts</th><th>Last sign-in</th><th><span class="sr-only">Actions</span></th></tr></thead>
+<tbody>
+{{range .Rows}}
+<tr>
+<td><span class="title">{{.Handle}}</span><span class="slug">{{.Email}}</span></td>
+<td class="meta"><span class="badge">{{.Status}}</span></td>
+<td class="meta">{{size .Used}} / {{size .QuotaBytes}} <meter min="0" max="100" high="90" value="{{pct .Used .QuotaBytes}}" aria-label="Storage used"></meter></td>
+<td class="meta"><a href="/?owner={{.Handle}}">{{.Artifacts}}</a></td>
+<td class="meta muted">{{.Login}}</td>
+<td class="actions">
+<details class="more"><summary class="button ghost">Manage</summary>
+<div class="more-body">
+{{if eq .Status "invited"}}
+<form method="post" action="/api/friends"><input type="hidden" name="id" value="{{.ID}}"><button name="action" value="resend">Resend invite</button></form>
+<form method="post" action="/api/friends"><input type="hidden" name="id" value="{{.ID}}"><button name="action" value="copy-link">Copy invite link</button></form>
+<form method="post" action="/api/friends"><input type="hidden" name="id" value="{{.ID}}"><button class="danger" name="action" value="cancel">Cancel invite</button></form>
+{{else if eq .Status "active"}}
+<form method="post" action="/api/friends"><input type="hidden" name="id" value="{{.ID}}"><button class="danger" name="action" value="disable">Disable</button></form>
+{{else}}
+<form method="post" action="/api/friends"><input type="hidden" name="id" value="{{.ID}}"><button name="action" value="enable">Enable</button></form>
+{{end}}
+<form class="row" method="post" action="/api/friends"><input type="hidden" name="id" value="{{.ID}}"><input type="number" name="quota_mib" min="1" required placeholder="MiB" aria-label="Storage for {{.Handle}} in MiB" class="days"><button name="action" value="quota">Set storage</button></form>
+</div></details>
+</td>
+</tr>
+{{end}}
+</tbody>
+</table>
+{{else}}
+<div class="empty"><h2>No friends yet</h2><p>Invite someone above. They sign in by email and publish with their own agents.</p></div>
+{{end}}
+</div>
+{{template "toasts"}}
+</body>
+</html>

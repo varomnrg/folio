@@ -4,6 +4,7 @@
 <h1>{{.Heading}}</h1>
 <p class="muted">{{.Text}}</p>
 {{if .Back}}<a class="button" href="{{.Back}}">Back</a>{{end}}
+{{if .SignIn}}<p class="muted small">Shared with you? <a href="/login">Sign in</a> with the email it was sent to.</p>{{end}}
 </main>
 </body>
 </html>

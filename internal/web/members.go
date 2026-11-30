@@ -1,0 +1,508 @@
+package web
+
+import (
+	"errors"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/varomnrg/folio/internal/artifacts"
+	"github.com/varomnrg/folio/internal/members"
+	"github.com/varomnrg/folio/internal/store"
+)
+
+const sessionCookieSecure = "__Host-folio_s"
+const sessionCookiePlain = "folio_s" // http (local development): __Host- requires Secure
+
+func sessionCookieName(secure bool) string {
+	if secure {
+		return sessionCookieSecure
+	}
+	return sessionCookiePlain
+}
+
+// sessionUser returns the signed-in user on the public site, or the zero User.
+func (a *App) sessionUser(r *http.Request) store.User {
+	if !a.membersOn() {
+		return store.User{}
+	}
+	for _, name := range []string{sessionCookieSecure, sessionCookiePlain} {
+		if c, err := r.Cookie(name); err == nil {
+			if u, err := a.Accounts.Session(r.Context(), c.Value); err == nil {
+				return u
+			}
+		}
+	}
+	return store.User{}
+}
+
+func (a *App) setSession(w http.ResponseWriter, s surface, secret string) {
+	http.SetCookie(w, &http.Cookie{
+		Name: sessionCookieName(s.secure), Value: secret, Path: "/", MaxAge: int(members.SessionTTL / time.Second),
+		HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func (a *App) clearSession(w http.ResponseWriter, s surface) {
+	http.SetCookie(w, &http.Cookie{Name: sessionCookieName(s.secure), Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteLaxMode})
+}
+
+type member struct {
+	app    *App
+	s      surface
+	origin string
+}
+
+// sameOrigin rejects public-site state changes not coming from the public site itself.
+func (m *member) sameOrigin(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Origin") != m.origin {
+			m.app.page(w, http.StatusForbidden, "message", msg("Forbidden", "This request did not come from folio."))
+			return
+		}
+		next(w, r)
+	}
+}
+
+// signedIn wraps handlers that need a session; members=true also requires a member (not a recipient).
+func (m *member) signedIn(membersOnly bool, next func(http.ResponseWriter, *http.Request, store.User)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		u := m.app.sessionUser(r)
+		if u.ID == 0 {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
+		if membersOnly && !u.Member() {
+			http.Redirect(w, r, "/me/shared", http.StatusSeeOther)
+			return
+		}
+		next(w, r, u)
+	}
+}
+
+func (a *App) memberRoutes(mux *http.ServeMux, s surface, origin string) {
+	m := &member{app: a, s: s, origin: origin}
+	mux.HandleFunc("GET /login", m.loginForm)
+	mux.HandleFunc("POST /login", m.sameOrigin(m.login))
+	mux.HandleFunc("GET /auth/{token}", m.confirmPage("auth"))
+	mux.HandleFunc("POST /auth/{token}", m.sameOrigin(m.consume("auth")))
+	mux.HandleFunc("GET /invite/{token}", m.confirmPage("invite"))
+	mux.HandleFunc("POST /invite/{token}", m.sameOrigin(m.consume("invite")))
+	mux.HandleFunc("GET /stop/{token}", m.stopPage)
+	mux.HandleFunc("POST /stop/{token}", m.sameOrigin(m.stop))
+	mux.HandleFunc("POST /logout", m.sameOrigin(m.logout))
+	mux.HandleFunc("GET /me", m.signedIn(true, m.dashboard))
+	mux.HandleFunc("POST /me/publish", m.sameOrigin(m.signedIn(true, m.publish)))
+	mux.HandleFunc("GET /me/a/{slug}", m.signedIn(true, m.detail))
+	mux.HandleFunc("POST /me/a/{slug}", m.sameOrigin(m.signedIn(true, m.action)))
+	mux.HandleFunc("GET /me/tokens", m.signedIn(true, m.tokens))
+	mux.HandleFunc("POST /me/tokens", m.sameOrigin(m.signedIn(true, m.tokenAction)))
+	mux.HandleFunc("GET /me/shared", m.signedIn(false, m.shared))
+	mux.HandleFunc("GET /me/settings", m.signedIn(false, m.settings))
+	mux.HandleFunc("POST /me/settings", m.sameOrigin(m.signedIn(false, m.settingsAction)))
+	if a.MemberMCP != nil {
+		mux.Handle("/mcp", a.MemberMCP)
+	}
+}
+
+// ---- Sign-in (script-free pages) ----
+
+func (m *member) loginForm(w http.ResponseWriter, r *http.Request) {
+	if u := m.app.sessionUser(r); u.ID != 0 {
+		http.Redirect(w, r, home(u), http.StatusSeeOther)
+		return
+	}
+	m.app.page(w, http.StatusOK, "login", map[string]any{"Title": "Sign in", "Heading": "Sign in to folio"})
+}
+
+func home(u store.User) string {
+	if u.Member() {
+		return "/me"
+	}
+	return "/me/shared"
+}
+
+func (m *member) login(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	m.app.Accounts.RequestLogin(r.Context(), r.PostFormValue("email"), clientIP(r, m.s.ipHeader))
+	w.Header().Set("Cache-Control", "no-store")
+	m.app.page(w, http.StatusOK, "message", msg("Check your email",
+		"If this address can sign in, we sent it a link. It works once, for 15 minutes."))
+}
+
+// confirmPage shows a button; opening a link alone never consumes it (mail scanners open links).
+func (m *member) confirmPage(kind string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		purpose := "login"
+		heading, button := "Sign in to folio", "Sign in"
+		if kind == "invite" {
+			purpose = "invite"
+			heading, button = "You're invited to folio", "Accept and sign in"
+		}
+		if _, _, err := m.app.Svc.Store.PeekAuthToken(r.Context(), r.PathValue("token"), purpose); err != nil {
+			m.expired(w)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		data := map[string]any{"Title": heading, "Heading": heading, "Button": button, "Action": "/" + kind + "/" + r.PathValue("token")}
+		if kind == "invite" {
+			data["Disclosure"] = members.Disclosure
+		}
+		m.app.page(w, http.StatusOK, "confirm", data)
+	}
+}
+
+func (m *member) expired(w http.ResponseWriter) {
+	w.Header().Set("Cache-Control", "no-store")
+	mm := msg("This link has expired", "Links work once and for a limited time. Ask for a new one.")
+	mm["SignIn"] = true
+	m.app.page(w, http.StatusGone, "message", mm)
+}
+
+func (m *member) consume(kind string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var u store.User
+		var secret string
+		var err error
+		if kind == "invite" {
+			u, secret, err = m.app.Accounts.AcceptInvite(r.Context(), r.PathValue("token"))
+		} else {
+			u, secret, err = m.app.Accounts.ConsumeLogin(r.Context(), r.PathValue("token"))
+		}
+		if err != nil {
+			m.expired(w)
+			return
+		}
+		m.app.setSession(w, m.s, secret)
+		http.Redirect(w, r, home(u), http.StatusSeeOther)
+	}
+}
+
+func (m *member) logout(w http.ResponseWriter, r *http.Request) {
+	for _, name := range []string{sessionCookieSecure, sessionCookiePlain} {
+		if c, err := r.Cookie(name); err == nil {
+			_ = m.app.Svc.Store.DeleteSession(r.Context(), c.Value)
+		}
+	}
+	m.app.clearSession(w, m.s)
+	http.Redirect(w, r, "/login", http.StatusSeeOther)
+}
+
+func (m *member) stopPage(w http.ResponseWriter, r *http.Request) {
+	all, err := m.app.Accounts.PeekStop(r.Context(), r.PathValue("token"))
+	if err != nil {
+		m.app.page(w, http.StatusGone, "message", msg("This link has already been used", "Your email settings are on your folio settings page after you sign in."))
+		return
+	}
+	text := "Stop share emails from this sender. You can undo this in your folio settings."
+	if all {
+		text = "Stop all share emails from folio. You can undo this in your folio settings."
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	m.app.page(w, http.StatusOK, "confirm", map[string]any{"Title": "Stop emails", "Heading": "Stop emails", "Text": text,
+		"Button": "Stop emails", "Action": "/stop/" + r.PathValue("token")})
+}
+
+func (m *member) stop(w http.ResponseWriter, r *http.Request) {
+	if err := m.app.Accounts.Stop(r.Context(), r.PathValue("token")); err != nil {
+		m.app.page(w, http.StatusGone, "message", msg("This link has already been used", "Your email settings are on your folio settings page after you sign in."))
+		return
+	}
+	m.app.page(w, http.StatusOK, "message", msg("Emails stopped", "You won't get these emails any more. Shares still appear when you sign in."))
+}
+
+// ---- Signed-in pages (scripted, like the operator's) ----
+
+func (m *member) pageData(u store.User, title string) map[string]any {
+	return map[string]any{"Title": title, "User": u, "Member": u.Member()}
+}
+
+func (m *member) fail(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		m.app.notFoundFor(w, m.s)
+	default:
+		m.app.page(w, http.StatusBadRequest, "message", map[string]any{"Title": "Could not save", "Heading": "Could not save", "Text": err.Error(), "Back": "/me"})
+	}
+}
+
+func (m *member) dashboard(w http.ResponseWriter, r *http.Request, u store.User) {
+	list, err := m.app.Svc.Store.List(r.Context(), strings.TrimSpace(r.URL.Query().Get("q")), u.ID)
+	if err != nil {
+		m.fail(w, err)
+		return
+	}
+	used, _ := m.app.Svc.Store.Usage(r.Context(), u.ID)
+	now := m.app.now()
+	type row struct {
+		artifacts.Info
+		Ago string
+	}
+	rows := make([]row, 0, len(list))
+	for _, a := range list {
+		rows = append(rows, row{Info: m.memberInfo(a), Ago: ago(now, a.UpdatedAt)})
+	}
+	shared, _ := m.app.Svc.Store.SharedWith(r.Context(), u.ID)
+	unseen := 0
+	for _, s := range shared {
+		if !s.Seen {
+			unseen++
+		}
+	}
+	d := m.pageData(u, "Your artifacts")
+	d["Rows"], d["Used"], d["Quota"], d["Unseen"], d["Query"] = rows, used, u.QuotaBytes, unseen, r.URL.Query().Get("q")
+	m.app.privatePage(w, http.StatusOK, "me", d)
+}
+
+// memberInfo returns Info with public links only (members have no private-site access).
+func (m *member) memberInfo(a store.Artifact) artifacts.Info {
+	i := m.app.Svc.InfoOf(a)
+	i.URL = m.origin + "/a/" + a.Slug + "/"
+	return i
+}
+
+func (m *member) publish(w http.ResponseWriter, r *http.Request, u store.User) {
+	r.Body = http.MaxBytesReader(w, r.Body, m.app.Svc.MaxBytes+64<<10)
+	if err := r.ParseMultipartForm(m.app.Svc.MaxBytes + 32<<10); err != nil && !errors.Is(err, http.ErrNotMultipart) {
+		m.fail(w, errors.New("the upload is too large"))
+		return
+	}
+	html := r.FormValue("html")
+	if f, _, err := r.FormFile("file"); err == nil {
+		b, _ := io.ReadAll(io.LimitReader(f, m.app.Svc.MaxBytes+1))
+		f.Close()
+		if len(b) > 0 {
+			html = string(b)
+		}
+	}
+	info, err := m.app.Svc.PublishAs(r.Context(), members.ActorOf(u), false, artifacts.PublishInput{
+		Title: r.FormValue("title"), HTML: html, Slug: r.FormValue("slug"),
+	})
+	if err != nil {
+		m.fail(w, err)
+		return
+	}
+	http.Redirect(w, r, "/me/a/"+info.Slug, http.StatusSeeOther)
+}
+
+func (m *member) detail(w http.ResponseWriter, r *http.Request, u store.User) {
+	art, err := m.app.Svc.GetFor(r.Context(), members.ActorOf(u), r.PathValue("slug"))
+	if err != nil {
+		m.fail(w, err)
+		return
+	}
+	versions, _ := m.app.Svc.Store.Versions(r.Context(), art.Slug)
+	shares, _ := m.app.Svc.Store.SharesOf(r.Context(), art.Slug)
+	d := m.pageData(u, art.Title)
+	d["A"], d["Versions"], d["Shares"], d["ConfirmDelete"] = m.memberInfo(art), versions, shares, r.URL.Query().Get("confirm") == "delete"
+	m.app.privatePage(w, http.StatusOK, "me_detail", d)
+}
+
+func (m *member) action(w http.ResponseWriter, r *http.Request, u store.User) {
+	slug := r.PathValue("slug")
+	actor := members.ActorOf(u)
+	r.Body = http.MaxBytesReader(w, r.Body, 8192)
+	t, f := true, false
+	var in artifacts.UpdateInput
+	switch r.PostFormValue("action") {
+	case "publish":
+		in.Public = &t
+	case "unpublish":
+		in.Public = &f
+	case "set-password":
+		pw := r.PostFormValue("password")
+		if pw == "" {
+			m.fail(w, errors.New("enter a password, or use Remove password"))
+			return
+		}
+		in.Password = &pw
+	case "clear-password":
+		empty := ""
+		in.Password = &empty
+	case "set-expiry":
+		days, err := strconv.Atoi(r.PostFormValue("days"))
+		if err != nil || days < 1 {
+			m.fail(w, errors.New("enter a whole number of days, 1 or more"))
+			return
+		}
+		in.ExpiresInDays = &days
+	case "clear-expiry":
+		zero := 0
+		in.ExpiresInDays = &zero
+	case "history-on":
+		in.ShareHistory = &t
+	case "history-off":
+		in.ShareHistory = &f
+	case "share":
+		if err := m.app.Accounts.Share(r.Context(), actor, slug, r.PostFormValue("email")); err != nil {
+			m.fail(w, err)
+			return
+		}
+		http.Redirect(w, r, "/me/a/"+slug, http.StatusSeeOther)
+		return
+	case "unshare":
+		if err := m.app.Accounts.Unshare(r.Context(), actor, slug, r.PostFormValue("email")); err != nil {
+			m.fail(w, err)
+			return
+		}
+		http.Redirect(w, r, "/me/a/"+slug, http.StatusSeeOther)
+		return
+	case "delete":
+		if err := m.app.Svc.DeleteAs(r.Context(), actor, false, slug); err != nil && !errors.Is(err, store.ErrNotFound) {
+			m.fail(w, err)
+			return
+		}
+		http.Redirect(w, r, "/me", http.StatusSeeOther)
+		return
+	default:
+		m.fail(w, errors.New("unknown action"))
+		return
+	}
+	if _, err := m.app.Svc.UpdateAs(r.Context(), actor, false, slug, in); err != nil {
+		m.fail(w, err)
+		return
+	}
+	if r.PostFormValue("back") == "/me" {
+		http.Redirect(w, r, "/me", http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, "/me/a/"+slug, http.StatusSeeOther)
+}
+
+func (m *member) tokens(w http.ResponseWriter, r *http.Request, u store.User) {
+	m.renderTokens(w, r, u, "", "")
+}
+
+func (m *member) renderTokens(w http.ResponseWriter, r *http.Request, u store.User, newName, newSecret string) {
+	list, err := m.app.Svc.Store.APITokens(r.Context(), u.ID)
+	if err != nil {
+		m.fail(w, err)
+		return
+	}
+	d := m.pageData(u, "Agent tokens")
+	d["Tokens"], d["Now"], d["NewName"], d["NewSecret"], d["MCPURL"], d["Max"] = list, m.app.now(), newName, newSecret, m.origin+"/mcp", store.MaxAPITokens
+	m.app.privatePage(w, http.StatusOK, "me_tokens", d)
+}
+
+func (m *member) tokenAction(w http.ResponseWriter, r *http.Request, u store.User) {
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	id, _ := strconv.ParseInt(r.PostFormValue("id"), 10, 64)
+	switch r.PostFormValue("action") {
+	case "create":
+		days, _ := strconv.Atoi(r.PostFormValue("days"))
+		secret, err := m.app.Accounts.CreateToken(r.Context(), u, r.PostFormValue("name"), days)
+		if err != nil {
+			m.fail(w, err)
+			return
+		}
+		m.renderTokens(w, r, u, strings.TrimSpace(r.PostFormValue("name")), secret)
+	case "regenerate":
+		secret, err := m.app.Accounts.RegenerateToken(r.Context(), u, id)
+		if err != nil {
+			m.fail(w, err)
+			return
+		}
+		m.renderTokens(w, r, u, r.PostFormValue("name"), secret)
+	case "revoke":
+		if err := m.app.Svc.Store.RevokeAPIToken(r.Context(), u.ID, id); err != nil {
+			m.fail(w, err)
+			return
+		}
+		http.Redirect(w, r, "/me/tokens", http.StatusSeeOther)
+	default:
+		m.fail(w, errors.New("unknown action"))
+	}
+}
+
+type sharedRow struct {
+	store.Shared
+	From string
+	Ago  string
+	Key  string
+}
+
+func (m *member) shared(w http.ResponseWriter, r *http.Request, u store.User) {
+	list, err := m.app.Svc.Store.SharedWith(r.Context(), u.ID)
+	if err != nil {
+		m.fail(w, err)
+		return
+	}
+	rows := make([]sharedRow, 0, len(list))
+	for _, s := range list {
+		key := store.SenderKey(s.SenderID)
+		rows = append(rows, sharedRow{Shared: s, From: m.app.Accounts.SenderLabel(r.Context(), key), Ago: ago(m.app.now(), s.SharedAt), Key: key})
+	}
+	d := m.pageData(u, "Shared with me")
+	d["Rows"] = rows
+	m.app.privatePage(w, http.StatusOK, "me_shared", d)
+}
+
+func (m *member) settings(w http.ResponseWriter, r *http.Request, u store.User) {
+	keys, err := m.app.Svc.Store.Blocks(r.Context(), u.ID)
+	if err != nil {
+		m.fail(w, err)
+		return
+	}
+	type block struct{ Key, Label string }
+	var blocks []block
+	all := false
+	for _, k := range keys {
+		if k == "*" {
+			all = true
+			continue
+		}
+		blocks = append(blocks, block{k, m.app.Accounts.SenderLabel(r.Context(), k)})
+	}
+	d := m.pageData(u, "Settings")
+	d["Blocks"], d["BlockAll"], d["Disclosure"] = blocks, all, members.Disclosure
+	m.app.privatePage(w, http.StatusOK, "me_settings", d)
+}
+
+func (m *member) settingsAction(w http.ResponseWriter, r *http.Request, u store.User) {
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	ctx := r.Context()
+	st := m.app.Svc.Store
+	var err error
+	switch r.PostFormValue("action") {
+	case "notify-email":
+		err = st.SetNotify(ctx, u.ID, "email")
+	case "notify-app":
+		err = st.SetNotify(ctx, u.ID, "app")
+	case "block":
+		key := r.PostFormValue("key")
+		if key != "operator" && !strings.HasPrefix(key, "user:") {
+			err = errors.New("unknown sender")
+			break
+		}
+		err = st.Block(ctx, u.ID, key)
+	case "block-all":
+		err = st.Block(ctx, u.ID, "*")
+	case "unblock":
+		err = st.Unblock(ctx, u.ID, r.PostFormValue("key"))
+	case "signout-all":
+		if err = st.BumpEpoch(ctx, u.ID); err == nil {
+			m.app.clearSession(w, m.s)
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
+	case "delete-account":
+		if err = m.app.Accounts.DeleteAccount(ctx, u, r.PostFormValue("confirm")); err == nil {
+			m.app.clearSession(w, m.s)
+			m.app.page(w, http.StatusOK, "message", msg("Deleted", "Your folio data has been deleted. Backups age out on their normal schedule."))
+			return
+		}
+	default:
+		err = errors.New("unknown action")
+	}
+	if err != nil {
+		m.fail(w, err)
+		return
+	}
+	back := r.PostFormValue("back")
+	if back != "/me/shared" {
+		back = "/me/settings"
+	}
+	http.Redirect(w, r, back, http.StatusSeeOther)
+}

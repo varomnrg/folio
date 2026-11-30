@@ -1,0 +1,40 @@
+{{template "head" .}}
+<body>
+<div class="shell">
+{{template "menav" .}}
+<p class="summary">Storage: {{size .Used}} of {{size .Quota}} <meter min="0" max="100" high="90" value="{{pct .Used .Quota}}" aria-label="Storage used"></meter>{{if .Unseen}} · <a href="/me/shared">{{.Unseen}} new shared with you</a>{{end}}</p>
+
+<details class="card publish"{{if not .Rows}} open{{end}}>
+<summary><b>Publish an artifact</b></summary>
+<form method="post" action="/me/publish" enctype="multipart/form-data" class="stack">
+<input type="text" name="title" required maxlength="200" placeholder="Title" aria-label="Title">
+<input type="text" name="slug" maxlength="64" placeholder="Slug (optional)" aria-label="Slug">
+<label>HTML file <input type="file" name="file" accept=".html,.htm,text/html"></label>
+<textarea name="html" rows="6" placeholder="…or paste one self-contained HTML document" aria-label="HTML"></textarea>
+<button class="primary" type="submit">Publish (private)</button>
+</form>
+<p class="muted small">Or connect an agent with an <a href="/me/tokens">agent token</a>.</p>
+</details>
+
+{{if .Rows}}
+<table class="list">
+<thead><tr><th>Artifact</th><th>Visibility</th><th>Ver.</th><th>Updated</th><th><span class="sr-only">Actions</span></th></tr></thead>
+<tbody>
+{{range .Rows}}
+<tr{{if .Expired}} class="expired"{{end}}>
+<td><a class="title" href="/a/{{.Slug}}/">{{.Title}}</a><span class="slug">{{.Slug}}</span></td>
+<td class="meta">{{if .Expired}}<span class="badge expired">Expired</span>{{else if .Locked}}<span class="badge">{{template "icon" "lock"}}Made private by the operator</span>{{else if .Public}}<span class="badge public">{{template "icon" "globe"}}Public</span>{{else}}<span class="badge">Private</span>{{end}}</td>
+<td class="meta">v{{.Version}}</td>
+<td class="meta muted" title="{{.UpdatedAt}}">{{.Ago}}</td>
+<td class="actions"><a class="button ghost" href="/me/a/{{.Slug}}">Manage</a></td>
+</tr>
+{{end}}
+</tbody>
+</table>
+{{else if .Query}}
+<div class="empty"><h2>No matches</h2><p><a href="/me">Show all</a></p></div>
+{{end}}
+</div>
+{{template "toasts"}}
+</body>
+</html>

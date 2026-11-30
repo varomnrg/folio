@@ -38,6 +38,9 @@ type Info struct {
 	Expired     bool   `json:"expired,omitempty"`
 	SizeBytes   int64  `json:"size_bytes"`
 	UpdatedAt   string `json:"updated_at"`
+	Owner       string `json:"owner,omitempty"` // member handle; empty for the operator
+	Locked      bool   `json:"locked_private,omitempty"`
+	ShareHistory bool  `json:"share_history,omitempty"`
 }
 
 // InfoOf converts store metadata to Info.
@@ -48,6 +51,7 @@ func (s *Service) InfoOf(a store.Artifact) Info {
 		URL:       s.PrivateBase + "/a/" + a.Slug + "/",
 		UpdatedAt: a.UpdatedAt.UTC().Format(time.RFC3339),
 		Expired:   a.Expired(s.Now()),
+		Owner:     a.OwnerHandle, Locked: a.OperatorLocked, ShareHistory: a.ShareHistory,
 	}
 	if a.Public && s.PublicBase != "" {
 		i.PublicURL = s.PublicBase + "/a/" + a.Slug + "/"
@@ -102,8 +106,12 @@ type PublishInput struct {
 	ExpiresInDays int
 }
 
-// Publish creates a new artifact and returns its info.
+// Publish creates a new operator artifact and returns its info.
 func (s *Service) Publish(ctx context.Context, in PublishInput) (Info, error) {
+	return s.publish(ctx, in, 0, 0)
+}
+
+func (s *Service) publish(ctx context.Context, in PublishInput, owner, quota int64) (Info, error) {
 	title, err := checkTitle(in.Title)
 	if err != nil {
 		return Info{}, err
@@ -123,7 +131,7 @@ func (s *Service) Publish(ctx context.Context, in PublishInput) (Info, error) {
 	}
 	a, err := s.Store.Create(ctx, store.CreateInput{
 		Title: title, HTML: []byte(in.HTML), Slug: in.Slug, Public: in.Public,
-		PasswordHash: hash, ExpiresAt: exp,
+		PasswordHash: hash, ExpiresAt: exp, OwnerID: owner, QuotaBytes: quota,
 	})
 	if err != nil {
 		return Info{}, err
@@ -138,6 +146,8 @@ type UpdateInput struct {
 	Public        *bool
 	Password      *string // "" clears
 	ExpiresInDays *int    // 0 clears
+	ShareHistory  *bool
+	quota         int64
 }
 
 // Update applies in and returns the new info.
@@ -157,6 +167,8 @@ func (s *Service) Update(ctx context.Context, slug string, in UpdateInput) (Info
 		u.Title = &t
 	}
 	u.Public = in.Public
+	u.ShareHistory = in.ShareHistory
+	u.QuotaBytes = in.quota
 	if in.Password != nil {
 		hash := ""
 		if *in.Password != "" {

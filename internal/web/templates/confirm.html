@@ -1,0 +1,12 @@
+{{template "head" .}}
+<body class="center">
+<main class="card">
+<h1>{{.Heading}}</h1>
+{{if .Text}}<p class="muted">{{.Text}}</p>{{end}}
+<form method="post" action="{{.Action}}">
+<button class="primary" type="submit">{{.Button}}</button>
+</form>
+{{if .Disclosure}}<p class="muted small">{{.Disclosure}}</p>{{end}}
+</main>
+</body>
+</html>

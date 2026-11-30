@@ -1,0 +1,43 @@
+{{template "head" .}}
+<body>
+<div class="shell">
+{{template "menav" .}}
+<h1>Settings</h1>
+
+<section class="card">
+<h2>Account</h2>
+<p>{{.User.Email}}{{if .User.Handle}} · handle <b>{{.User.Handle}}</b>{{end}}</p>
+<form method="post" action="/me/settings"><button name="action" value="signout-all">Sign out everywhere</button></form>
+</section>
+
+<section class="card">
+<h2>When something is shared with me</h2>
+<form class="row" method="post" action="/me/settings">
+{{if eq .User.Notify "email"}}<span>Email me, and show it in folio.</span><button name="action" value="notify-app">Show it in folio only</button>
+{{else}}<span>Show it in folio only (no email).</span><button name="action" value="notify-email">Also email me</button>{{end}}
+</form>
+<h3>Blocked</h3>
+<form class="row" method="post" action="/me/settings">
+{{if .BlockAll}}<span>All shares are blocked.</span><input type="hidden" name="key" value="*"><button name="action" value="unblock">Allow shares again</button>
+{{else}}<span class="muted">Block a single sender from Shared with me.</span><button class="danger" name="action" value="block-all">Block all shares</button>{{end}}
+</form>
+{{if .Blocks}}<ul class="plain">{{range .Blocks}}<li><form class="row" method="post" action="/me/settings"><span>{{.Label}}</span><input type="hidden" name="key" value="{{.Key}}"><button class="ghost" name="action" value="unblock">Unblock</button></form></li>{{end}}</ul>{{end}}
+</section>
+
+<section class="card">
+<h2>Privacy</h2>
+<p class="muted">{{.Disclosure}}</p>
+</section>
+
+<section class="danger-zone card">
+<h2>{{if .Member}}Delete account{{else}}Delete my data{{end}}</h2>
+<p>{{if .Member}}Deletes your account, every artifact and version, your agent tokens, and your shares, immediately. Your slugs become free.{{else}}Deletes your email address, what was shared with you, and your settings. folio keeps only a one-way fingerprint of your address so it never emails you again.{{end}} Backups age out on their normal schedule.</p>
+<form class="row" method="post" action="/me/settings">
+<input type="email" name="confirm" required placeholder="Type your email to confirm" aria-label="Type your email to confirm" autocomplete="off">
+<button class="danger solid" name="action" value="delete-account">Delete</button>
+</form>
+</section>
+</div>
+{{template "toasts"}}
+</body>
+</html>

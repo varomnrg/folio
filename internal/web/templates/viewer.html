@@ -11,6 +11,12 @@
 </ui-menu>
 {{else}}<span class="badge">{{if ne .Version .Current}}v{{.Version}} of {{.Current}}{{else}}v{{.Version}}{{end}}</span>{{end}}
 <span class="spacer"></span>
+<details class="info"><summary class="button ghost" aria-label="About this page">ⓘ</summary>
+<div class="info-body">
+{{if .Owner}}<p>Published by <b>{{.Owner}}</b></p>{{end}}
+<p class="muted">Updated {{date .Updated}} UTC</p>
+{{if .PublicVersions}}<p class="muted">Versions:</p><ul class="plain">{{range .PublicVersions}}<li><a href="/a/{{$.Slug}}/{{if ne .N $.Current}}v/{{.N}}/{{end}}">v{{.N}}{{if eq .N $.Current}} (current){{end}}</a></li>{{end}}</ul>{{end}}
+</div></details>
 {{if .Private}}<button type="button" class="ghost js-only hide-sm" data-copy="{{.Link}}">{{template "icon" "copy"}}Copy link</button>{{end}}
 <a href="raw" target="_blank" rel="noopener" class="hide-sm">Open raw {{template "icon" "external-link"}}</a>
 {{if .Private}}<a href="/" class="button ghost">Dashboard</a>{{end}}

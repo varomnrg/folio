@@ -13,7 +13,9 @@ import (
 
 	"github.com/varomnrg/folio/internal/artifacts"
 	"github.com/varomnrg/folio/internal/config"
+	"github.com/varomnrg/folio/internal/mail"
 	"github.com/varomnrg/folio/internal/mcpserver"
+	"github.com/varomnrg/folio/internal/members"
 	"github.com/varomnrg/folio/internal/store"
 	"github.com/varomnrg/folio/internal/web"
 )
@@ -46,15 +48,30 @@ func run(log *slog.Logger) error {
 	if cfg.PublicEnabled() {
 		svc.PublicBase = cfg.PublicBaseURL
 	}
-	var mcpHandler http.Handler
+	acc := &members.Accounts{
+		Store: st, Svc: svc, PublicBase: svc.PublicBase, PrivateBase: cfg.PrivateBaseURL,
+		OperatorName: cfg.OperatorName, OperatorEmail: cfg.OperatorEmail, DefaultQuota: cfg.DefaultQuota, Log: log,
+		Limiter: &mail.Limiter{DB: st.DB(), Limits: mail.Limits(cfg.MailLimits)},
+	}
+	switch {
+	case cfg.MailEnabled():
+		acc.Mail = mail.SMTPSender{Config: mail.Config{Host: cfg.SMTP.Host, Port: cfg.SMTP.Port, User: cfg.SMTP.User, Password: cfg.SMTP.Password, From: cfg.SMTP.From}}
+	case cfg.Dev:
+		acc.Mail = mail.LogSender{Log: log}
+	}
+	mcpserver.Version = version
+	// Room for a maximum-size artifact JSON-escaped plus the envelope.
+	maxBody := cfg.MaxArtifactBytes*2 + 64<<10
+	var mcpHandler, memberMCP http.Handler
 	if cfg.MCPEnabled() {
-		mcpserver.Version = version
-		// Room for a maximum-size artifact JSON-escaped plus the envelope.
-		mcpHandler = mcpserver.Handler(svc, cfg.OperatorToken, cfg.MaxArtifactBytes*2+64<<10)
+		mcpHandler = mcpserver.Handler(svc, acc, cfg.OperatorToken, maxBody)
+	}
+	if acc.Enabled() {
+		memberMCP = mcpserver.MemberHandler(svc, acc, maxBody)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	app, err := web.NewApp(ctx, svc, mcpHandler, cfg.PublicClientIPHeader, log)
+	app, err := web.NewApp(ctx, svc, acc, mcpHandler, memberMCP, cfg.PublicClientIPHeader, log)
 	if err != nil {
 		return err
 	}

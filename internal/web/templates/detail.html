@@ -1,16 +1,39 @@
 {{template "head" .}}
 <body>
 <div class="shell">
-<header class="top"><a class="brand" href="/">folio</a></header>
+<header class="top"><a class="brand" href="/">folio</a>{{template "opnav" .}}<span class="spacer"></span>{{template "theme"}}</header>
 <p class="crumbs"><a href="/">← All artifacts</a></p>
 
 <div class="head">
 <h1>{{.A.Title}}</h1>
 {{if .A.Expired}}<span class="badge expired">Expired</span>{{end}}
 {{if .A.HasPassword}}<span class="badge">{{template "icon" "lock"}}Password</span>{{end}}
-<a class="button primary" href="/a/{{.A.Slug}}/">Open {{template "icon" "external-link"}}</a>
+{{if .A.Locked}}<span class="badge">{{template "icon" "lock"}}Made private by you</span>{{end}}
+{{if .Readable}}<a class="button primary" href="/a/{{.A.Slug}}/">Open {{template "icon" "external-link"}}</a>{{end}}
 </div>
 
+{{if .Member}}
+<section class="card">
+<p><b>Owned by {{.A.Owner}}</b>{{if not .OwnerActive}} <span class="badge">disabled</span>{{end}}.
+{{if .Readable}}It is public, so you can open it like anyone else.{{else}}It is private to them: folio shows you its details and controls, never its content.{{end}}</p>
+<dl class="facts">
+<dt>Slug</dt><dd>{{.A.Slug}}</dd>
+<dt>Visibility</dt><dd>{{if .A.Public}}Public{{else}}Private{{end}}</dd>
+<dt>Size</dt><dd>{{size .A.SizeBytes}} in {{.VersionCount}} version{{if ne .VersionCount 1}}s{{end}}</dd>
+<dt>Password</dt><dd>{{if .A.HasPassword}}yes{{else}}no{{end}}</dd>
+<dt>Expires</dt><dd>{{if .A.ExpiresAt}}{{.A.ExpiresAt}}{{else}}never{{end}}</dd>
+<dt>Updated</dt><dd>{{.A.UpdatedAt}}</dd>
+</dl>
+{{if .A.PublicURL}}<div class="link-field"><label for="public-link">Public</label><input id="public-link" readonly value="{{.A.PublicURL}}"><button type="button" class="js-only" data-copy="{{.A.PublicURL}}">{{template "icon" "copy"}}Copy</button></div>{{end}}
+<div class="row">
+{{if .A.Locked}}
+<form method="post" action="/api/artifacts/{{.A.Slug}}"><button name="action" value="unlock">{{template "icon" "lock-open"}}Release: let {{.A.Owner}} make it public again</button></form>
+{{else}}
+<form method="post" action="/api/artifacts/{{.A.Slug}}"><button name="action" value="lock">{{template "icon" "lock"}}Make private and keep it private</button></form>
+{{end}}
+</div>
+</section>
+{{else}}
 <section class="card">
 <div class="link-field"><label for="private-link">Private</label><input id="private-link" readonly value="{{.A.URL}}"><button type="button" class="js-only" data-copy="{{.A.URL}}">{{template "icon" "copy"}}Copy</button></div>
 {{if .A.PublicURL}}<div class="link-field"><label for="public-link">Public</label><input id="public-link" readonly value="{{.A.PublicURL}}"><button type="button" class="js-only" data-copy="{{.A.PublicURL}}">{{template "icon" "copy"}}Copy</button></div>{{end}}
@@ -29,6 +52,7 @@
 <ui-tabs default-value="settings">
 <ui-tabs-list aria-label="Artifact">
 <ui-tabs-tab value="settings"><button type="button">Settings</button></ui-tabs-tab>
+{{if .Members}}<ui-tabs-tab value="sharing"><button type="button">Sharing ({{len .Shares}})</button></ui-tabs-tab>{{end}}
 <ui-tabs-tab value="versions"><button type="button">Versions ({{len .Versions}})</button></ui-tabs-tab>
 </ui-tabs-list>
 
@@ -50,6 +74,13 @@
 </div>
 </ui-tabs-panel>
 
+{{if .Members}}
+<ui-tabs-panel value="sharing">
+<h2 class="no-js">Sharing</h2>
+{{template "sharing" .}}
+</ui-tabs-panel>
+{{end}}
+
 <ui-tabs-panel value="versions">
 <h2 class="no-js">Versions</h2>
 <table class="versions">
@@ -60,11 +91,12 @@
 </table>
 </ui-tabs-panel>
 </ui-tabs>
+{{end}}
 
 <section class="danger-zone">
 <form id="delete-form" method="post" action="/api/artifacts/{{.A.Slug}}"><input type="hidden" name="action" value="delete"></form>
 {{if .ConfirmDelete}}
-<div class="card"><p><b>Delete “{{.A.Title}}” and all {{len .Versions}} version{{if ne (len .Versions) 1}}s{{end}}?</b> This cannot be undone.</p>
+<div class="card"><p><b>Delete “{{.A.Title}}” and all {{.VersionCount}} version{{if ne .VersionCount 1}}s{{end}}?</b> This cannot be undone.</p>
 <div class="row"><a class="button" href="/manage/{{.A.Slug}}">Cancel</a><button class="danger solid" form="delete-form">{{template "icon" "trash-2"}}Delete permanently</button></div></div>
 {{else}}
 <a class="button danger no-js" href="/manage/{{.A.Slug}}?confirm=delete">{{template "icon" "trash-2"}}Delete…</a>
@@ -73,7 +105,7 @@
 <ui-alert-dialog-backdrop hidden></ui-alert-dialog-backdrop>
 <ui-alert-dialog-content hidden>
 <ui-alert-dialog-title>Delete “{{.A.Title}}”?</ui-alert-dialog-title>
-<ui-alert-dialog-description>All {{len .Versions}} version{{if ne (len .Versions) 1}}s are{{else}} is{{end}} removed. This cannot be undone.</ui-alert-dialog-description>
+<ui-alert-dialog-description>All {{.VersionCount}} version{{if ne .VersionCount 1}}s are{{else}} is{{end}} removed. This cannot be undone.</ui-alert-dialog-description>
 <div class="row end">
 <ui-alert-dialog-close><button type="button">Cancel</button></ui-alert-dialog-close>
 <ui-alert-dialog-close value="confirm"><button type="button" class="danger solid">Delete</button></ui-alert-dialog-close>

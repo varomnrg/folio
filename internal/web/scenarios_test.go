@@ -22,7 +22,9 @@ import (
 
 	"github.com/varomnrg/folio/internal/artifacts"
 	"github.com/varomnrg/folio/internal/config"
+	"github.com/varomnrg/folio/internal/mail"
 	"github.com/varomnrg/folio/internal/mcpserver"
+	"github.com/varomnrg/folio/internal/members"
 	"github.com/varomnrg/folio/internal/store"
 	"github.com/varomnrg/folio/internal/web"
 )
@@ -45,9 +47,39 @@ type env struct {
 	private *httptest.Server
 	public  *httptest.Server
 	mcp     *mcp.ClientSession
+	acc     *members.Accounts
+	out     *outbox
 }
 
-func newEnv(t *testing.T) *env {
+// outbox is a fake mail sender that records messages.
+type outbox struct {
+	mu   sync.Mutex
+	msgs []mail.Message
+}
+
+func (o *outbox) Send(_ context.Context, m mail.Message) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.msgs = append(o.msgs, m)
+	return nil
+}
+
+func (o *outbox) all() []mail.Message {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return append([]mail.Message(nil), o.msgs...)
+}
+
+// envOptions tweak newEnv.
+type envOptions struct {
+	noMail        bool
+	operatorEmail string
+	limits        *mail.Limits
+}
+
+func newEnv(t *testing.T) *env { t.Helper(); return newEnvWith(t, envOptions{}) }
+
+func newEnvWith(t *testing.T, o envOptions) *env {
 	t.Helper()
 	st, err := store.Open(t.TempDir())
 	if err != nil {
@@ -67,7 +99,24 @@ func newEnv(t *testing.T) *env {
 	t.Cleanup(e.public.Close)
 	e.svc.PrivateBase, e.svc.PublicBase = e.private.URL, e.public.URL
 
-	app, err := web.NewApp(context.Background(), e.svc, mcpserver.Handler(e.svc, token, 16<<20), "", log)
+	limits := mail.Defaults()
+	if o.limits != nil {
+		limits = *o.limits
+	}
+	e.out = &outbox{}
+	e.acc = &members.Accounts{
+		Store: st, Svc: e.svc, PublicBase: e.public.URL, PrivateBase: e.private.URL,
+		OperatorName: "Op", OperatorEmail: o.operatorEmail, DefaultQuota: 200 << 20, Log: log,
+		Limiter: &mail.Limiter{DB: st.DB(), Limits: limits, Now: c.now},
+	}
+	if !o.noMail {
+		e.acc.Mail = e.out
+	}
+	var memberMCP http.Handler
+	if e.acc.Enabled() {
+		memberMCP = mcpserver.MemberHandler(e.svc, e.acc, 16<<20)
+	}
+	app, err := web.NewApp(context.Background(), e.svc, e.acc, mcpserver.Handler(e.svc, e.acc, token, 16<<20), memberMCP, "", log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -378,12 +427,14 @@ func TestS11_PublicRouterHasNoOperatorSurface(t *testing.T) {
 	e := newEnv(t)
 	e.publish(map[string]any{"slug": "x", "public": true})
 	cases := []struct{ method, path string }{
-		{"GET", "/"}, {"GET", "/manage/x"}, {"POST", "/api/artifacts/x"}, {"POST", "/mcp"}, {"GET", "/mcp"},
+		{"GET", "/"}, {"GET", "/manage/x"}, {"POST", "/api/artifacts/x"}, {"GET", "/friends"}, {"POST", "/api/friends"},
+		{"POST", "/api/shares/x"}, {"POST", "/mcp"}, {"GET", "/mcp"},
 	}
 	for _, c := range cases {
 		r := do(t, nil, c.method, e.public.URL+c.path, url.Values{"action": {"delete"}},
 			map[string]string{"Authorization": "Bearer " + token, "Origin": e.public.URL})
-		if r.status != 404 && r.status != 405 {
+		// The public /mcp is the member endpoint: the operator token is refused there (401).
+		if r.status != 404 && r.status != 405 && !(c.path == "/mcp" && r.status == 401) {
 			t.Fatalf("%s %s on public: %d", c.method, c.path, r.status)
 		}
 	}
@@ -412,7 +463,7 @@ func TestS12_MCPTokenRequired(t *testing.T) {
 		}
 	}
 	tools, err := e.client().ListTools(context.Background(), nil)
-	if err != nil || len(tools.Tools) != 5 {
+	if err != nil || len(tools.Tools) != 9 {
 		t.Fatalf("tools: %v %v", err, tools)
 	}
 
@@ -424,7 +475,7 @@ func TestS12_MCPTokenRequired(t *testing.T) {
 	st, _ := store.Open(t.TempDir())
 	defer st.Close()
 	svc := &artifacts.Service{Store: st, PrivateBase: "http://localhost:8080", MaxBytes: 1 << 20, Now: time.Now}
-	app, _ := web.NewApp(context.Background(), svc, nil, "", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	app, _ := web.NewApp(context.Background(), svc, nil, nil, nil, "", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	srv := httptest.NewServer(app.PrivateHandler("http://localhost:8080"))
 	defer srv.Close()
 	if r := do(t, nil, "POST", srv.URL+"/mcp", nil, nil); r.status != 404 {
@@ -480,7 +531,7 @@ func TestS14_ZeroConfigurationAndNoDeploymentSpecifics(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.PrivateAddr != "127.0.0.1:8080" || cfg.PublicEnabled() || cfg.MCPEnabled() || len(warnings) != 1 {
+	if cfg.PrivateAddr != "127.0.0.1:8080" || cfg.PublicEnabled() || cfg.MCPEnabled() || cfg.MailEnabled() || len(warnings) != 2 {
 		t.Fatalf("defaults: %+v %v", cfg, warnings)
 	}
 	root, _ := filepath.Abs("../..")

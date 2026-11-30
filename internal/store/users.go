@@ -31,6 +31,9 @@ var ErrExists = errors.New("already exists")
 
 const userColumns = "id, email, coalesce(handle, ''), kind, status, quota_bytes, session_epoch, notify, created_at, coalesce(last_login_at, 0)"
 
+// joinedUserColumns is userColumns for a users table aliased u.
+const joinedUserColumns = "u.id, u.email, coalesce(u.handle, ''), u.kind, u.status, u.quota_bytes, u.session_epoch, u.notify, u.created_at, coalesce(u.last_login_at, 0)"
+
 func scanUser(row interface{ Scan(...any) error }) (User, error) {
 	var u User
 	var created, login int64
@@ -230,7 +233,7 @@ func (s *Store) CreateSession(ctx context.Context, secret string, u User, ttl ti
 func (s *Store) SessionUser(ctx context.Context, secret string, ttl time.Duration) (User, error) {
 	now := s.now()
 	h := hashSecret(secret)
-	u, err := scanUser(s.db.QueryRowContext(ctx, "SELECT "+prefixed("u.", userColumns)+` FROM sessions s JOIN users u ON u.id = s.user_id
+	u, err := scanUser(s.db.QueryRowContext(ctx, "SELECT "+joinedUserColumns+` FROM sessions s JOIN users u ON u.id = s.user_id
 		WHERE s.hash = ? AND s.expires_at > ? AND s.epoch = u.session_epoch AND u.status = 'active'`, h, now.Unix()))
 	if err != nil {
 		return User{}, err
@@ -243,18 +246,6 @@ func (s *Store) SessionUser(ctx context.Context, secret string, ttl time.Duratio
 func (s *Store) DeleteSession(ctx context.Context, secret string) error {
 	_, err := s.db.ExecContext(ctx, "DELETE FROM sessions WHERE hash = ?", hashSecret(secret))
 	return err
-}
-
-func prefixed(p, cols string) string {
-	parts := strings.Split(cols, ", ")
-	for i, c := range parts {
-		if strings.HasPrefix(c, "coalesce(") {
-			parts[i] = "coalesce(" + p + strings.TrimPrefix(c, "coalesce(")
-		} else {
-			parts[i] = p + c
-		}
-	}
-	return strings.Join(parts, ", ")
 }
 
 // APIToken is a member's agent token (the secret itself is never stored).
@@ -341,7 +332,7 @@ func (s *Store) APITokens(ctx context.Context, userID int64) ([]APIToken, error)
 func (s *Store) APITokenUser(ctx context.Context, secret string) (User, error) {
 	now := s.now().Unix()
 	h := hashSecret(secret)
-	u, err := scanUser(s.db.QueryRowContext(ctx, "SELECT "+prefixed("u.", userColumns)+` FROM api_tokens t JOIN users u ON u.id = t.user_id
+	u, err := scanUser(s.db.QueryRowContext(ctx, "SELECT "+joinedUserColumns+` FROM api_tokens t JOIN users u ON u.id = t.user_id
 		WHERE t.hash = ? AND (t.expires_at IS NULL OR t.expires_at > ?) AND u.status = 'active' AND u.kind = 'member'`, h, now))
 	if err != nil {
 		return User{}, err

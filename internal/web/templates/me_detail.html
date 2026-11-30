@@ -1,0 +1,95 @@
+{{template "head" .}}
+<body>
+<div class="shell">
+{{template "menav" .}}
+<p class="crumbs"><a href="/me">← Your artifacts</a></p>
+
+<div class="head">
+<h1>{{.A.Title}}</h1>
+{{if .A.Expired}}<span class="badge expired">Expired</span>{{end}}
+{{if .A.HasPassword}}<span class="badge">{{template "icon" "lock"}}Password</span>{{end}}
+<a class="button primary" href="/a/{{.A.Slug}}/">Open {{template "icon" "external-link"}}</a>
+</div>
+
+<section class="card">
+<div class="link-field"><label for="link">Link</label><input id="link" readonly value="{{.A.URL}}"><button type="button" class="js-only" data-copy="{{.A.URL}}">{{template "icon" "copy"}}Copy</button></div>
+{{if .A.Locked}}
+<p class="notice">{{template "icon" "lock"}} The operator made this artifact private. You can still view, update and share it privately, but you can't make it public.</p>
+{{else}}
+<form class="visibility" method="post" action="/me/a/{{.A.Slug}}">
+<input type="hidden" name="action" value="{{if .A.Public}}unpublish{{else}}publish{{end}}">
+<label class="js-only switch-label">
+<ui-switch data-autosubmit {{if .A.Public}}default-checked{{end}} aria-label="Public"><ui-switch-thumb></ui-switch-thumb></ui-switch>
+{{if .A.Public}}Public — anyone with the link can view{{else}}Private — only you and people you share with{{end}}
+</label>
+<button type="submit" class="no-js">{{if .A.Public}}Make private{{else}}Make public{{end}}</button>
+</form>
+{{end}}
+</section>
+
+<ui-tabs default-value="settings">
+<ui-tabs-list aria-label="Artifact">
+<ui-tabs-tab value="settings"><button type="button">Settings</button></ui-tabs-tab>
+<ui-tabs-tab value="sharing"><button type="button">Sharing ({{len .Shares}})</button></ui-tabs-tab>
+<ui-tabs-tab value="versions"><button type="button">Versions ({{len .Versions}})</button></ui-tabs-tab>
+</ui-tabs-list>
+
+<ui-tabs-panel value="settings">
+<h2 class="no-js">Settings</h2>
+<div class="row">
+<form method="post" action="/me/a/{{.A.Slug}}">
+<input type="password" name="password" placeholder="New password" aria-label="New password" autocomplete="new-password">
+<button name="action" value="set-password">Set password</button>
+</form>
+{{if .A.HasPassword}}<form method="post" action="/me/a/{{.A.Slug}}"><button name="action" value="clear-password">{{template "icon" "lock-open"}}Remove password</button></form>{{end}}
+</div>
+<div class="row">
+<form method="post" action="/me/a/{{.A.Slug}}">
+<input type="number" name="days" min="1" max="3650" placeholder="Days" aria-label="Expire after days" class="days">
+<button name="action" value="set-expiry">Set expiry</button>
+</form>
+{{if .A.ExpiresAt}}<span class="muted">Expires {{.A.ExpiresAt}}</span><form method="post" action="/me/a/{{.A.Slug}}"><button name="action" value="clear-expiry">Keep forever</button></form>{{end}}
+</div>
+</ui-tabs-panel>
+
+<ui-tabs-panel value="sharing">
+<h2 class="no-js">Sharing</h2>
+{{template "sharing" .}}
+</ui-tabs-panel>
+
+<ui-tabs-panel value="versions">
+<h2 class="no-js">Versions</h2>
+<table class="versions">
+<thead><tr><th>Version</th><th>Size</th><th>Created</th></tr></thead>
+<tbody>
+{{range .Versions}}<tr><td><a href="/a/{{$.A.Slug}}/{{if ne .N $.A.Version}}v/{{.N}}/{{end}}">v{{.N}}</a>{{if eq .N $.A.Version}} <span class="badge">current</span>{{end}}</td><td>{{size .SizeBytes}}</td><td class="muted">{{date .CreatedAt}}</td></tr>{{end}}
+</tbody>
+</table>
+</ui-tabs-panel>
+</ui-tabs>
+
+<section class="danger-zone">
+<form id="delete-form" method="post" action="/me/a/{{.A.Slug}}"><input type="hidden" name="action" value="delete"></form>
+{{if .ConfirmDelete}}
+<div class="card"><p><b>Delete “{{.A.Title}}” and all {{len .Versions}} version{{if ne (len .Versions) 1}}s{{end}}?</b> This cannot be undone.</p>
+<div class="row"><a class="button" href="/me/a/{{.A.Slug}}">Cancel</a><button class="danger solid" form="delete-form">{{template "icon" "trash-2"}}Delete permanently</button></div></div>
+{{else}}
+<a class="button danger no-js" href="/me/a/{{.A.Slug}}?confirm=delete">{{template "icon" "trash-2"}}Delete…</a>
+<ui-alert-dialog class="js-only" data-confirm-form="delete-form">
+<ui-alert-dialog-trigger><button type="button" class="danger">{{template "icon" "trash-2"}}Delete…</button></ui-alert-dialog-trigger>
+<ui-alert-dialog-backdrop hidden></ui-alert-dialog-backdrop>
+<ui-alert-dialog-content hidden>
+<ui-alert-dialog-title>Delete “{{.A.Title}}”?</ui-alert-dialog-title>
+<ui-alert-dialog-description>All versions are removed. This cannot be undone.</ui-alert-dialog-description>
+<div class="row end">
+<ui-alert-dialog-close><button type="button">Cancel</button></ui-alert-dialog-close>
+<ui-alert-dialog-close value="confirm"><button type="button" class="danger solid">Delete</button></ui-alert-dialog-close>
+</div>
+</ui-alert-dialog-content>
+</ui-alert-dialog>
+{{end}}
+</section>
+</div>
+{{template "toasts"}}
+</body>
+</html>

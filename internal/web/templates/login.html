@@ -1,0 +1,13 @@
+{{template "head" .}}
+<body class="center">
+<main class="card">
+<h1>{{.Heading}}</h1>
+<p class="muted">Enter your email. If it can sign in, we'll send a link that works once, for 15 minutes.</p>
+<form method="post" action="/login">
+<input type="email" name="email" aria-label="Email" placeholder="you@example.com" autocomplete="email" autofocus required>
+<button class="primary" type="submit">Send link</button>
+</form>
+<p class="muted small">folio is invite-only. People someone shared an artifact with can sign in too.</p>
+</main>
+</body>
+</html>

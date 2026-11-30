@@ -1,0 +1,19 @@
+{{define "sharing"}}{{$share := printf "/api/shares/%s" .A.Slug}}{{$art := printf "/api/artifacts/%s" .A.Slug}}{{if .User}}{{$share = printf "/me/a/%s" .A.Slug}}{{$art = $share}}{{end}}
+{{if .A.Public}}<p class="muted">Public artifacts already have a link anyone can open. Make it private to share it with specific people.</p>
+{{else}}
+<form class="row" method="post" action="{{$share}}">
+<input type="email" name="email" required placeholder="name@example.com" aria-label="Email to share with" autocomplete="off">
+<button name="action" value="share">Share</button>
+</form>
+<p class="muted">They get one email and sign in with that address to view it, without the password.</p>
+{{end}}
+{{if .Shares}}<table class="versions">
+<thead><tr><th>Shared with</th><th>Since</th><th>Opened</th><th><span class="sr-only">Actions</span></th></tr></thead>
+<tbody>{{range .Shares}}<tr><td>{{.Email}}</td><td class="muted">{{date .CreatedAt}}</td><td>{{if .Seen}}yes{{else}}<span class="muted">not yet</span>{{end}}</td>
+<td><form method="post" action="{{$share}}"><input type="hidden" name="email" value="{{.Email}}"><button class="ghost" name="action" value="unshare">Revoke</button></form></td></tr>{{end}}</tbody>
+</table>{{end}}
+<form class="row" method="post" action="{{$art}}">
+{{if .A.ShareHistory}}<span>People it's shared with can also open earlier versions.</span><button name="action" value="history-off">Show them only the latest</button>
+{{else}}<span class="muted">People it's shared with see only the latest version.</span><button name="action" value="history-on">Let them see earlier versions</button>{{end}}
+</form>
+{{end}}

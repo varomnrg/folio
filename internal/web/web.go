@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/varomnrg/folio/internal/artifacts"
+	"github.com/varomnrg/folio/internal/members"
 	"github.com/varomnrg/folio/internal/password"
 	"github.com/varomnrg/folio/internal/store"
 )
@@ -31,6 +32,19 @@ var templates = template.Must(template.New("").Funcs(template.FuncMap{
 	},
 	"size":  humanSize,
 	"asset": assetURL,
+	"dict": func(kv ...any) map[string]any {
+		m := map[string]any{}
+		for i := 0; i+1 < len(kv); i += 2 {
+			m[kv[i].(string)] = kv[i+1]
+		}
+		return m
+	},
+	"pct": func(used, quota int64) int64 {
+		if quota <= 0 {
+			return 0
+		}
+		return min(100, used*100/quota)
+	},
 }).ParseFS(templateFS, "templates/*.html"))
 
 // App holds what both routers share.
@@ -39,18 +53,24 @@ type App struct {
 	UnlockKey      []byte
 	Log            *slog.Logger
 	MCP            http.Handler // nil disables /mcp
+	MemberMCP      http.Handler // nil disables the public /mcp
+	Accounts       *members.Accounts
 	PublicIPHeader string
 	limiter        *limiter
+	formLimiter    *limiter
 }
 
-// NewApp prepares the shared state.
-func NewApp(ctx context.Context, svc *artifacts.Service, mcpHandler http.Handler, publicIPHeader string, log *slog.Logger) (*App, error) {
+// NewApp prepares the shared state. acc may be nil (no member features).
+func NewApp(ctx context.Context, svc *artifacts.Service, acc *members.Accounts, mcpHandler, memberMCP http.Handler, publicIPHeader string, log *slog.Logger) (*App, error) {
 	key, err := svc.Store.UnlockKey(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return &App{Svc: svc, UnlockKey: key, Log: log, MCP: mcpHandler, PublicIPHeader: publicIPHeader, limiter: newLimiter(10, time.Minute)}, nil
+	return &App{Svc: svc, Accounts: acc, UnlockKey: key, Log: log, MCP: mcpHandler, MemberMCP: memberMCP, PublicIPHeader: publicIPHeader,
+		limiter: newLimiter(10, time.Minute), formLimiter: newLimiter(30, time.Minute)}, nil
 }
+
+func (a *App) membersOn() bool { return a.Accounts.Enabled() }
 
 func (a *App) now() time.Time { return a.Svc.Now() }
 
@@ -82,6 +102,9 @@ func (a *App) PublicHandler(baseURL string) http.Handler {
 	mux.HandleFunc("GET /a/{slug}/raw", func(w http.ResponseWriter, r *http.Request) { a.view(w, r, s, 0, true) })
 	mux.HandleFunc("POST /a/{slug}/unlock", func(w http.ResponseWriter, r *http.Request) { a.unlock(w, r, s) })
 	mux.HandleFunc("GET /a/{slug}", redirectSlash)
+	if a.membersOn() {
+		a.memberRoutes(mux, s, baseURL)
+	}
 	return a.wrap(mux, "public")
 }
 
@@ -100,6 +123,11 @@ func (a *App) PrivateHandler(baseURL string) http.Handler {
 	mux.HandleFunc("GET /{$}", d.index)
 	mux.HandleFunc("GET /manage/{slug}", d.detail)
 	mux.HandleFunc("POST /api/artifacts/{slug}", d.sameOrigin(d.action))
+	if a.membersOn() {
+		mux.HandleFunc("GET /friends", d.friends)
+		mux.HandleFunc("POST /api/friends", d.sameOrigin(d.friendAction))
+		mux.HandleFunc("POST /api/shares/{slug}", d.sameOrigin(d.shareAction))
+	}
 	if a.MCP != nil {
 		mux.Handle("/mcp", a.MCP)
 	}
@@ -136,8 +164,62 @@ func (a *App) wrap(mux *http.ServeMux, name string) http.Handler {
 	})
 }
 
+// access is what a request may do with an artifact.
+type access struct {
+	ok       bool
+	versions bool // may open earlier versions
+	ownerOrShare bool // reached through ownership or a share (skip the password)
+	sharedTo int64    // recipient id when reached through a share
+}
+
+// accessFor decides whether the request may view art on surface s, and how.
+func (a *App) accessFor(r *http.Request, s surface, art store.Artifact) access {
+	if !s.public {
+		if art.OwnerID == 0 {
+			return access{ok: true, versions: true}
+		}
+		if !art.OwnerActive {
+			return access{}
+		}
+		// A member's artifact: never its private content, unless shared with the operator email.
+		if u, ok := a.Accounts.OperatorUser(r.Context()); ok && a.Accounts.CanView(r.Context(), u, art, false) {
+			return access{ok: true, versions: art.ShareHistory, ownerOrShare: true, sharedTo: u.ID}
+		}
+		return access{ok: art.Public}
+	}
+	if !art.OwnerActive {
+		return access{}
+	}
+	u := a.sessionUser(r)
+	if u.ID != 0 && art.OwnerID == u.ID {
+		return access{ok: true, versions: true, ownerOrShare: true}
+	}
+	if u.ID != 0 && a.Accounts.CanView(r.Context(), u, art, false) {
+		return access{ok: true, versions: art.ShareHistory, ownerOrShare: true, sharedTo: u.ID}
+	}
+	return access{ok: art.Public}
+}
+
 // load fetches an artifact visible on surface s, writing the error page when it is not.
 func (a *App) load(w http.ResponseWriter, r *http.Request, s surface) (store.Artifact, bool) {
+	art, _, ok := a.loadAccess(w, r, s)
+	return art, ok
+}
+
+func (a *App) loadAccess(w http.ResponseWriter, r *http.Request, s surface) (store.Artifact, access, bool) {
+	art, ok := a.loadRaw(w, r, s)
+	if !ok {
+		return art, access{}, false
+	}
+	acc := a.accessFor(r, s, art)
+	if !acc.ok {
+		a.notFoundFor(w, s)
+		return art, acc, false
+	}
+	return art, acc, true
+}
+
+func (a *App) loadRaw(w http.ResponseWriter, r *http.Request, s surface) (store.Artifact, bool) {
 	art, err := a.Svc.Store.Get(r.Context(), r.PathValue("slug"))
 	if err != nil {
 		if !errors.Is(err, store.ErrNotFound) {
@@ -145,16 +227,12 @@ func (a *App) load(w http.ResponseWriter, r *http.Request, s surface) (store.Art
 			a.page(w, http.StatusInternalServerError, "message", msg("Something went wrong", "Try again in a moment."))
 			return art, false
 		}
-		a.notFound(w)
-		return art, false
-	}
-	if s.public && !art.Public {
-		a.notFound(w)
+		a.notFoundFor(w, s)
 		return art, false
 	}
 	if art.Expired(a.now()) {
-		if s.public {
-			a.notFound(w)
+		if s.public || art.OwnerID != 0 {
+			a.notFoundFor(w, s)
 		} else {
 			a.page(w, http.StatusGone, "message", msg("Expired", "This artifact has expired and will be deleted soon."))
 		}
@@ -172,18 +250,25 @@ func (a *App) unlocked(r *http.Request, art store.Artifact) bool {
 }
 
 func (a *App) view(w http.ResponseWriter, r *http.Request, s surface, n int, raw bool) {
-	art, ok := a.load(w, r, s)
+	art, acc, ok := a.loadAccess(w, r, s)
 	if !ok {
 		return
 	}
-	if !a.unlocked(r, art) {
-		a.lockPage(w, art, "", http.StatusUnauthorized)
+	if n > 0 && !acc.versions {
+		a.notFoundFor(w, s)
+		return
+	}
+	if !acc.ownerOrShare && !a.unlocked(r, art) {
+		a.lockPage(w, s, art, "", http.StatusUnauthorized)
 		return
 	}
 	html, shown, err := a.Svc.Store.HTML(r.Context(), art.Slug, n)
 	if err != nil {
-		a.notFound(w)
+		a.notFoundFor(w, s)
 		return
+	}
+	if acc.sharedTo != 0 && !raw {
+		_ = a.Svc.Store.MarkSeen(r.Context(), art.Slug, acc.sharedTo)
 	}
 	if raw {
 		h := w.Header()
@@ -195,7 +280,11 @@ func (a *App) view(w http.ResponseWriter, r *http.Request, s surface, n int, raw
 	}
 	data := map[string]any{
 		"Title": art.Title, "Heading": art.Title, "Slug": art.Slug, "Version": shown, "Current": art.CurrentVer,
-		"Sandbox": sandboxFlags, "Private": !s.public,
+		"Sandbox": sandboxFlags, "Private": !s.public, "Owner": art.OwnerHandle, "Updated": art.UpdatedAt,
+	}
+	if s.public && acc.versions && acc.ownerOrShare {
+		// Owners (and recipients allowed history) get a script-free version list in the info menu.
+		data["PublicVersions"], _ = a.Svc.Store.Versions(r.Context(), art.Slug)
 	}
 	if s.public {
 		w.Header().Set("Content-Security-Policy", publicViewerCSP)
@@ -206,7 +295,9 @@ func (a *App) view(w http.ResponseWriter, r *http.Request, s surface, n int, raw
 	// Private viewer: version selector and copy link, so it loads folio's script.
 	data["Link"] = a.Svc.InfoOf(art).URL
 	data["Script"] = true
-	data["Versions"], _ = a.Svc.Store.Versions(r.Context(), art.Slug)
+	if acc.versions {
+		data["Versions"], _ = a.Svc.Store.Versions(r.Context(), art.Slug)
+	}
 	w.Header().Set("Content-Security-Policy", privateViewerCSP)
 	w.Header().Set("Cache-Control", "private, no-store")
 	a.render(w, http.StatusOK, "viewer", data)
@@ -231,12 +322,12 @@ func (a *App) unlock(w http.ResponseWriter, r *http.Request, s surface) {
 		return
 	}
 	if !a.limiter.allow(art.Slug+"|"+clientIP(r, s.ipHeader), a.now()) {
-		a.lockPage(w, art, "Too many attempts. Wait a minute and try again.", http.StatusTooManyRequests)
+		a.lockPage(w, s, art, "Too many attempts. Wait a minute and try again.", http.StatusTooManyRequests)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	if !password.Verify(art.PasswordHash, r.PostFormValue("password")) {
-		a.lockPage(w, art, "That password is not right.", http.StatusUnauthorized)
+		a.lockPage(w, s, art, "That password is not right.", http.StatusUnauthorized)
 		return
 	}
 	value, _ := makeUnlock(a.UnlockKey, art.Slug, art.SessionEpoch, a.now())
@@ -247,14 +338,26 @@ func (a *App) unlock(w http.ResponseWriter, r *http.Request, s surface) {
 	http.Redirect(w, r, "/a/"+art.Slug+"/", http.StatusSeeOther)
 }
 
-func (a *App) lockPage(w http.ResponseWriter, art store.Artifact, errText string, status int) {
+func (a *App) lockPage(w http.ResponseWriter, s surface, art store.Artifact, errText string, status int) {
 	w.Header().Set("Content-Security-Policy", publicPageCSP)
 	w.Header().Set("Cache-Control", "no-store")
-	a.render(w, status, "locked", map[string]any{"Title": art.Title, "Heading": art.Title, "Slug": art.Slug, "Error": errText})
+	a.render(w, status, "locked", map[string]any{"Title": art.Title, "Heading": art.Title, "Slug": art.Slug, "Error": errText,
+		"SignIn": s.public && a.membersOn()})
 }
 
 func (a *App) notFound(w http.ResponseWriter) {
 	a.page(w, http.StatusNotFound, "message", msg("Not found", "There is nothing here."))
+}
+
+// notFoundFor is the 404 page; on the public site with members on, it offers sign-in to everyone
+// (shown on every 404, so it reveals nothing).
+func (a *App) notFoundFor(w http.ResponseWriter, s surface) {
+	m := msg("Not found", "There is nothing here.")
+	if s.public && a.membersOn() {
+		m["SignIn"] = true
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	a.page(w, http.StatusNotFound, "message", m)
 }
 
 func msg(title, text string) map[string]any {

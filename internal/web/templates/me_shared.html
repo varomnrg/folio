@@ -1,0 +1,26 @@
+{{template "head" .}}
+<body>
+<div class="shell">
+{{template "menav" .}}
+<h1>Shared with me</h1>
+{{if .Rows}}
+<table class="list">
+<thead><tr><th>Artifact</th><th>From</th><th>Shared</th><th><span class="sr-only">Actions</span></th></tr></thead>
+<tbody>
+{{range .Rows}}
+<tr>
+<td><a class="title" href="/a/{{.Slug}}/">{{.Title}}</a>{{if not .Seen}} <span class="badge">new</span>{{end}}</td>
+<td class="meta">{{.From}}</td>
+<td class="meta muted">{{.Ago}}</td>
+<td class="actions"><form method="post" action="/me/settings"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="back" value="/me/shared"><button class="ghost" name="action" value="block">Block sender</button></form></td>
+</tr>
+{{end}}
+</tbody>
+</table>
+{{else}}
+<div class="empty"><h2>Nothing shared with you yet</h2><p>When someone shares a folio artifact with your email, it appears here.</p></div>
+{{end}}
+</div>
+{{template "toasts"}}
+</body>
+</html>

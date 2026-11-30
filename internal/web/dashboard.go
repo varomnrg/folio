@@ -30,7 +30,19 @@ func (d *dashboard) sameOrigin(next http.HandlerFunc) http.HandlerFunc {
 
 func (d *dashboard) index(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	list, err := d.app.Svc.Store.List(r.Context(), q)
+	owner := store.AllOwners
+	switch o := r.URL.Query().Get("owner"); o {
+	case "":
+	case "me":
+		owner = store.OperatorOwner
+	default:
+		if u, err := d.app.Svc.Store.UserByHandle(r.Context(), o); err == nil {
+			owner = u.ID
+		} else {
+			owner = -2 // unknown handle: empty list
+		}
+	}
+	list, err := d.app.Svc.Store.List(r.Context(), q, owner)
 	if err != nil {
 		d.app.Log.Error("list", "err", err)
 		d.app.page(w, http.StatusInternalServerError, "message", msg("Something went wrong", "Try again in a moment."))
@@ -39,12 +51,15 @@ func (d *dashboard) index(w http.ResponseWriter, r *http.Request) {
 	now := d.app.now()
 	type row struct {
 		artifacts.Info
-		Ago string
+		Ago      string
+		Readable bool // the operator may open it (own, or a member's public one)
+		Disabled bool // owner disabled
 	}
 	rows := make([]row, 0, len(list))
 	public, expiring := 0, 0
 	for _, a := range list {
-		rows = append(rows, row{Info: d.app.Svc.InfoOf(a), Ago: ago(now, a.UpdatedAt)})
+		rows = append(rows, row{Info: d.app.Svc.InfoOf(a), Ago: ago(now, a.UpdatedAt),
+			Readable: artifacts.Operator.CanReadContent(a), Disabled: !a.OwnerActive})
 		if a.Public {
 			public++
 		}
@@ -52,10 +67,18 @@ func (d *dashboard) index(w http.ResponseWriter, r *http.Request) {
 			expiring++
 		}
 	}
-	d.app.privatePage(w, http.StatusOK, "dashboard", map[string]any{
+	data := map[string]any{
 		"Title": "Artifacts", "Rows": rows, "Query": q, "PublicEnabled": d.app.Svc.PublicBase != "",
 		"Total": len(rows), "PublicCount": public, "ExpiringSoon": expiring,
-	})
+		"Members": d.app.membersOn(), "Owner": r.URL.Query().Get("owner"),
+	}
+	if d.app.membersOn() {
+		data["MailExhausted"] = d.app.Accounts.MailExhausted(r.Context())
+		if shared, err := d.app.Accounts.SharedWithOperator(r.Context()); err == nil {
+			data["Shared"] = shared
+		}
+	}
+	d.app.privatePage(w, http.StatusOK, "dashboard", data)
 }
 
 func (d *dashboard) detail(w http.ResponseWriter, r *http.Request) {
@@ -70,10 +93,21 @@ func (d *dashboard) detail(w http.ResponseWriter, r *http.Request) {
 		d.app.page(w, http.StatusInternalServerError, "message", msg("Something went wrong", "Try again in a moment."))
 		return
 	}
-	d.app.privatePage(w, http.StatusOK, "detail", map[string]any{
+	data := map[string]any{
 		"Title": art.Title, "A": d.app.Svc.InfoOf(art), "Versions": versions, "PublicEnabled": d.app.Svc.PublicBase != "",
-		"ConfirmDelete": r.URL.Query().Get("confirm") == "delete",
-	})
+		"ConfirmDelete": r.URL.Query().Get("confirm") == "delete", "Members": d.app.membersOn(),
+		"Member": art.OwnerID != 0, "Readable": artifacts.Operator.CanReadContent(art), "OwnerActive": art.OwnerActive,
+		"VersionCount": len(versions),
+	}
+	if art.OwnerID != 0 {
+		// D29: a member's artifact shows metadata only; versions are listed only if it is public.
+		if !artifacts.Operator.CanReadContent(art) {
+			data["Versions"] = nil
+		}
+	} else if d.app.membersOn() {
+		data["Shares"], _ = d.app.Svc.Store.SharesOf(r.Context(), art.Slug)
+	}
+	d.app.privatePage(w, http.StatusOK, "detail", data)
 }
 
 func (d *dashboard) action(w http.ResponseWriter, r *http.Request) {
@@ -81,11 +115,24 @@ func (d *dashboard) action(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 8192)
 	t, f := true, false
 	var in artifacts.UpdateInput
+	art, err := d.app.Svc.Store.Get(r.Context(), slug)
+	if err != nil {
+		d.app.notFound(w)
+		return
+	}
+	if art.OwnerID != 0 {
+		d.moderate(w, r, art)
+		return
+	}
 	switch r.PostFormValue("action") {
 	case "publish":
 		in.Public = &t
 	case "unpublish":
 		in.Public = &f
+	case "history-on":
+		in.ShareHistory = &t
+	case "history-off":
+		in.ShareHistory = &f
 	case "set-password":
 		pw := r.PostFormValue("password")
 		if pw == "" {
@@ -130,6 +177,160 @@ func (d *dashboard) action(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/manage/"+slug, http.StatusSeeOther)
+}
+
+// moderate applies the operator's controls on a member's artifact: make private (locked), release
+// the lock, or delete. Content is never shown or changed (D29).
+func (d *dashboard) moderate(w http.ResponseWriter, r *http.Request, art store.Artifact) {
+	var err error
+	switch r.PostFormValue("action") {
+	case "unpublish", "lock":
+		err = d.app.Svc.OperatorModerate(r.Context(), art.Slug, true)
+	case "unlock":
+		err = d.app.Svc.OperatorModerate(r.Context(), art.Slug, false)
+	case "delete":
+		err = d.app.Svc.DeleteAs(r.Context(), artifacts.Operator, true, art.Slug)
+		if err == nil {
+			http.Redirect(w, r, "/", http.StatusSeeOther)
+			return
+		}
+	default:
+		d.app.page(w, http.StatusBadRequest, "message", msg("Not allowed", "Members' artifacts can only be made private, released, or deleted."))
+		return
+	}
+	if err != nil {
+		d.app.Log.Error("moderate", "err", err)
+		d.app.page(w, http.StatusInternalServerError, "message", msg("Something went wrong", "Try again in a moment."))
+		return
+	}
+	if r.PostFormValue("back") == "/" {
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, "/manage/"+art.Slug, http.StatusSeeOther)
+}
+
+// shareAction shares or unshares an operator artifact.
+func (d *dashboard) shareAction(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	slug := r.PathValue("slug")
+	var err error
+	switch r.PostFormValue("action") {
+	case "share":
+		err = d.app.Accounts.Share(r.Context(), artifacts.Operator, slug, r.PostFormValue("email"))
+	case "unshare":
+		err = d.app.Accounts.Unshare(r.Context(), artifacts.Operator, slug, r.PostFormValue("email"))
+	default:
+		err = errors.New("unknown action")
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		d.app.notFound(w)
+		return
+	}
+	if err != nil {
+		d.app.page(w, http.StatusBadRequest, "message", map[string]any{"Title": "Could not share", "Heading": "Could not share", "Text": err.Error(), "Back": "/manage/" + slug})
+		return
+	}
+	http.Redirect(w, r, "/manage/"+slug, http.StatusSeeOther)
+}
+
+// friends lists members with usage and the invite form.
+func (d *dashboard) friends(w http.ResponseWriter, r *http.Request) {
+	list, err := d.app.Svc.Store.Members(r.Context())
+	if err != nil {
+		d.app.Log.Error("members", "err", err)
+		d.app.page(w, http.StatusInternalServerError, "message", msg("Something went wrong", "Try again in a moment."))
+		return
+	}
+	type row struct {
+		store.User
+		Used      int64
+		Artifacts int
+		Login     string
+	}
+	rows := make([]row, 0, len(list))
+	for _, u := range list {
+		used, _ := d.app.Svc.Store.Usage(r.Context(), u.ID)
+		arts, _ := d.app.Svc.Store.List(r.Context(), "", u.ID)
+		login := "never"
+		if !u.LastLoginAt.IsZero() {
+			login = ago(d.app.now(), u.LastLoginAt)
+		}
+		rows = append(rows, row{User: u, Used: used, Artifacts: len(arts), Login: login})
+	}
+	d.app.privatePage(w, http.StatusOK, "friends", map[string]any{
+		"Title": "Friends", "Rows": rows, "DefaultQuotaMiB": d.app.Accounts.DefaultQuota >> 20,
+		"MailExhausted": d.app.Accounts.MailExhausted(r.Context()),
+		"Link": r.URL.Query().Get("link") != "", "Notice": r.URL.Query().Get("n"),
+	})
+}
+
+// friendAction invites and manages members. There is no remove (members delete themselves).
+func (d *dashboard) friendAction(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	ctx := r.Context()
+	id, _ := strconv.ParseInt(r.PostFormValue("id"), 10, 64)
+	var err error
+	notice := ""
+	switch r.PostFormValue("action") {
+	case "invite":
+		quota := d.app.Accounts.DefaultQuota
+		if v := strings.TrimSpace(r.PostFormValue("quota_mib")); v != "" {
+			n, perr := strconv.ParseInt(v, 10, 64)
+			if perr != nil || n < 1 {
+				err = errors.New("storage must be a whole number of MiB, 1 or more")
+				break
+			}
+			quota = n << 20
+		}
+		var sent bool
+		_, sent, err = d.app.Accounts.Invite(ctx, r.PostFormValue("email"), r.PostFormValue("handle"), quota)
+		notice = "invited"
+		if err == nil && !sent {
+			notice = "invited-unsent"
+		}
+	case "resend":
+		var sent bool
+		_, sent, err = d.app.Accounts.Resend(ctx, id, true)
+		notice = "resent"
+		if err == nil && !sent {
+			notice = "invited-unsent"
+		}
+	case "copy-link":
+		var link string
+		if link, _, err = d.app.Accounts.Resend(ctx, id, false); err == nil {
+			d.renderInviteLink(w, r, link)
+			return
+		}
+	case "cancel":
+		err = d.app.Accounts.CancelInvite(ctx, id)
+		notice = "cancelled"
+	case "disable":
+		err = d.app.Accounts.SetEnabled(ctx, id, false)
+		notice = "disabled"
+	case "enable":
+		err = d.app.Accounts.SetEnabled(ctx, id, true)
+		notice = "enabled"
+	case "quota":
+		n, perr := strconv.ParseInt(strings.TrimSpace(r.PostFormValue("quota_mib")), 10, 64)
+		if perr != nil || n < 1 {
+			err = errors.New("storage must be a whole number of MiB, 1 or more")
+			break
+		}
+		err = d.app.Svc.Store.SetQuota(ctx, id, n<<20)
+		notice = "saved"
+	default:
+		err = errors.New("unknown action")
+	}
+	if err != nil {
+		d.app.page(w, http.StatusBadRequest, "message", map[string]any{"Title": "Could not save", "Heading": "Could not save", "Text": err.Error(), "Back": "/friends"})
+		return
+	}
+	http.Redirect(w, r, "/friends?n="+notice, http.StatusSeeOther)
+}
+
+func (d *dashboard) renderInviteLink(w http.ResponseWriter, r *http.Request, link string) {
+	d.app.privatePage(w, http.StatusOK, "invite_link", map[string]any{"Title": "Invite link", "Link": link})
 }
 
 // ago renders a short relative time for the dashboard.

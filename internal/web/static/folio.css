@@ -173,3 +173,46 @@
   .theme-switch button[aria-pressed="true"]:not([data-slot="tabs-tab"]) { background: var(--ink); color: var(--paper); }
   .theme-switch :focus-visible { outline-offset: -2px; }
 }
+
+/* Members, sharing and friends (M2). */
+@layer folio {
+  .brand { margin-right: 0; }
+  .nav { display: flex; gap: 0.9rem; margin-right: auto; font-size: 0.88rem; }
+  .nav a { text-decoration: none; color: var(--muted); }
+  .nav a:hover { color: var(--ink); }
+  .top .spacer { flex: 1; }
+  .top form { margin: 0; }
+  .warning, .notice { border: 1px solid var(--line); border-radius: var(--radius); padding: 0.6rem 0.9rem; background: var(--soft); }
+  .warning { border-color: var(--danger); }
+  .small { font-size: 0.8rem; }
+  ul.plain { list-style: none; padding: 0; margin: 0.4rem 0; }
+  ul.plain li { padding: 0.2rem 0; }
+  .row.wrap { flex-wrap: wrap; }
+  .stack { display: flex; flex-direction: column; gap: 0.6rem; margin-top: 0.8rem; }
+  textarea, select, input[type="email"], input[type="file"] {
+    padding: 0.45rem 0.7rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--field); color: var(--ink); font: inherit;
+  }
+  input[type="email"] { height: 2.1rem; padding: 0 0.7rem; min-width: 14rem; }
+  select { height: 2.1rem; }
+  textarea { resize: vertical; min-height: 6rem; }
+  details.publish > summary { cursor: pointer; }
+  meter { width: 5rem; height: 0.5rem; vertical-align: middle; }
+  dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; margin: 0.8rem 0; }
+  dl.facts dt { color: var(--muted); }
+  dl.facts dd { margin: 0; }
+  details.more { position: relative; display: inline-block; }
+  details.more > summary, details.info > summary { list-style: none; cursor: pointer; }
+  details.more > summary::-webkit-details-marker, details.info > summary::-webkit-details-marker { display: none; }
+  .more-body, .info-body {
+    position: absolute; right: 0; z-index: 10; min-width: 15rem; margin-top: 0.3rem; padding: 0.6rem;
+    display: flex; flex-direction: column; gap: 0.4rem; align-items: stretch;
+    border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); box-shadow: var(--ui-shadow);
+  }
+  .info-body p { margin: 0; }
+  details.info { position: relative; }
+  .actions.row { justify-content: flex-end; }
+  @media (max-width: 640px) {
+    .nav { order: 4; flex-basis: 100%; }
+    input[type="email"] { min-width: 0; flex: 1; }
+  }
+}

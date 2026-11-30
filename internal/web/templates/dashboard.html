@@ -3,21 +3,31 @@
 <div class="shell">
 <header class="top">
 <a class="brand" href="/">folio</a>
+{{template "opnav" .}}
 <form class="search" method="get" action="/" role="search">
 <input type="search" name="q" value="{{.Query}}" placeholder="Search artifacts" aria-label="Search artifacts">
+{{if .Owner}}<input type="hidden" name="owner" value="{{.Owner}}">{{end}}
 <button type="submit" class="no-js">Search</button>
 </form>
+{{template "theme"}}
 </header>
+{{if .MailExhausted}}<p class="warning" role="status">Today's email limit is reached. Invites, sign-in links and share notices resume after midnight UTC.</p>{{end}}
+{{if .Shared}}<section class="card">
+<h2>Shared with me</h2>
+<ul class="plain">{{range .Shared}}<li><a href="/a/{{.Slug}}/">{{.Title}}</a> <span class="muted">from {{if .OwnerHandle}}{{.OwnerHandle}}{{else}}you{{end}}</span>{{if not .Seen}} <span class="badge">new</span>{{end}}</li>{{end}}</ul>
+</section>{{end}}
+{{if .Owner}}<p class="summary">Showing {{if eq .Owner "me"}}your artifacts{{else}}{{.Owner}}'s artifacts{{end}} · <a href="/">Show all</a></p>{{end}}
 
 {{if .Rows}}
 <p class="summary">{{.Total}} artifact{{if ne .Total 1}}s{{end}} · {{.PublicCount}} public{{if .ExpiringSoon}} · {{.ExpiringSoon}} expiring this week{{end}}{{if .Query}} · matching “{{.Query}}”{{end}}</p>
 <table class="list">
-<thead><tr><th>Artifact</th><th>Visibility</th><th>Password</th><th>Ver.</th><th>Updated</th><th><span class="sr-only">Actions</span></th></tr></thead>
+<thead><tr><th>Artifact</th>{{if .Members}}<th>Owner</th>{{end}}<th>Visibility</th><th>Password</th><th>Ver.</th><th>Updated</th><th><span class="sr-only">Actions</span></th></tr></thead>
 <tbody>
 {{range .Rows}}
 <tr{{if .Expired}} class="expired"{{end}}>
-<td><a class="title" href="/a/{{.Slug}}/">{{.Title}}</a><span class="slug">{{.Slug}}</span></td>
-<td class="meta">{{if .Expired}}<span class="badge expired">Expired</span>{{else if .Public}}<span class="badge public">{{template "icon" "globe"}}Public</span>{{else}}<span class="badge">Private</span>{{end}}</td>
+<td>{{if .Readable}}<a class="title" href="/a/{{.Slug}}/">{{.Title}}</a>{{else}}<a class="title" href="/manage/{{.Slug}}">{{.Title}}</a>{{end}}<span class="slug">{{.Slug}}</span></td>
+{{if $.Members}}<td class="meta">{{if .Owner}}<a href="/?owner={{.Owner}}">{{.Owner}}</a>{{if .Disabled}} <span class="badge">disabled</span>{{end}}{{else}}<a class="muted" href="/?owner=me">you</a>{{end}}</td>{{end}}
+<td class="meta">{{if .Expired}}<span class="badge expired">Expired</span>{{else if .Locked}}<span class="badge">{{template "icon" "lock"}}Made private</span>{{else if .Public}}<span class="badge public">{{template "icon" "globe"}}Public</span>{{else}}<span class="badge">Private</span>{{end}}</td>
 <td class="meta">{{if .HasPassword}}{{template "icon" "lock"}}<span class="sr-only">Password</span>{{else}}<span class="muted">—</span>{{end}}</td>
 <td class="meta">v{{.Version}}</td>
 <td class="meta muted" title="{{.UpdatedAt}}">{{.Ago}}</td>
@@ -26,11 +36,11 @@
 <ui-menu class="js-only">
 <ui-menu-trigger><button class="ghost" type="button" aria-label="Actions for {{.Title}}">{{template "icon" "ellipsis"}}</button></ui-menu-trigger>
 <ui-menu-content hidden>
-<ui-menu-item as-child><a href="/a/{{.Slug}}/">Open</a></ui-menu-item>
+{{if .Readable}}<ui-menu-item as-child><a href="/a/{{.Slug}}/">Open</a></ui-menu-item>{{end}}
 <ui-menu-item as-child><a href="/manage/{{.Slug}}">Manage</a></ui-menu-item>
-<ui-menu-item data-copy="{{.URL}}">Copy private link</ui-menu-item>
+{{if not .Owner}}<ui-menu-item data-copy="{{.URL}}">Copy private link</ui-menu-item>{{end}}
 {{if .PublicURL}}<ui-menu-item data-copy="{{.PublicURL}}">Copy public link</ui-menu-item>{{end}}
-{{if $.PublicEnabled}}<ui-menu-item data-submit="vis-{{.Slug}}">{{if .Public}}Make private{{else}}Make public{{end}}</ui-menu-item>{{end}}
+{{if $.PublicEnabled}}{{if not .Owner}}<ui-menu-item data-submit="vis-{{.Slug}}">{{if .Public}}Make private{{else}}Make public{{end}}</ui-menu-item>{{else if .Public}}<ui-menu-item data-submit="vis-{{.Slug}}">Make private</ui-menu-item>{{end}}{{end}}
 <ui-menu-separator></ui-menu-separator>
 <ui-menu-item as-child><a href="/manage/{{.Slug}}?confirm=delete" class="danger-text">Delete…</a></ui-menu-item>
 </ui-menu-content>

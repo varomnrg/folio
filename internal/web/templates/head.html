@@ -22,6 +22,16 @@
 </ui-toast-region>{{end}}
 
 
+{{define "opnav"}}<nav class="nav" aria-label="Sections"><a href="/">Artifacts</a>{{if .Members}}<a href="/friends">Friends</a>{{end}}</nav>{{end}}
+
+{{define "menav"}}<header class="top">
+<a class="brand" href="{{if .Member}}/me{{else}}/me/shared{{end}}">folio</a>
+<nav class="nav" aria-label="Sections">{{if .Member}}<a href="/me">Artifacts</a><a href="/me/tokens">Agent tokens</a>{{end}}<a href="/me/shared">Shared with me</a><a href="/me/settings">Settings</a></nav>
+<span class="spacer"></span>
+{{template "theme"}}
+<form method="post" action="/logout"><button class="ghost" type="submit">Sign out</button></form>
+</header>{{end}}
+
 {{define "theme"}}<div class="theme-switch" role="group" aria-label="Theme" data-theme-switch hidden>
 <button type="button" data-theme-choice="system" aria-pressed="true">System</button>
 <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
