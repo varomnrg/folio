@@ -35,6 +35,12 @@ type Artifact struct {
 	SizeBytes    int64
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	// Ownership: OwnerID 0 means the operator.
+	OwnerID        int64
+	OwnerHandle    string
+	OwnerActive    bool // the owner is the operator or an active member
+	OperatorLocked bool
+	ShareHistory   bool
 }
 
 // HasPassword reports whether viewing needs a password.
@@ -150,7 +156,24 @@ type CreateInput struct {
 	Public       bool
 	PasswordHash string
 	ExpiresAt    time.Time
+	OwnerID      int64 // 0 is the operator
+	QuotaBytes   int64 // > 0 refuses the write when the owner's total would exceed it
 }
+
+// ErrQuota means a write would take the owner over their storage quota.
+var ErrQuota = errors.New("over quota")
+
+// usage is the stored bytes (all versions) of an owner's artifacts.
+func usage(ctx context.Context, q interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, owner int64) (int64, error) {
+	var n int64
+	err := q.QueryRowContext(ctx, "SELECT coalesce(sum(size_bytes), 0) FROM artifacts WHERE owner_id = ?", owner).Scan(&n)
+	return n, err
+}
+
+// Usage returns a member's stored bytes.
+func (s *Store) Usage(ctx context.Context, owner int64) (int64, error) { return usage(ctx, s.db, owner) }
 
 // Create stores a new artifact. A taken slug gets -2, -3, … and is never overwritten.
 func (s *Store) Create(ctx context.Context, in CreateInput) (Artifact, error) {
@@ -183,10 +206,19 @@ func (s *Store) Create(ctx context.Context, in CreateInput) (Artifact, error) {
 	if slug == "" {
 		return Artifact{}, errors.New("no free slug")
 	}
+	if in.OwnerID != 0 && in.QuotaBytes > 0 {
+		used, err := usage(ctx, tx, in.OwnerID)
+		if err != nil {
+			return Artifact{}, err
+		}
+		if used+int64(len(in.HTML)) > in.QuotaBytes {
+			return Artifact{}, ErrQuota
+		}
+	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO artifacts
-		(slug, title, public, password_hash, expires_at, current_ver, size_bytes, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`,
-		slug, in.Title, in.Public, nullString(in.PasswordHash), nullTime(in.ExpiresAt), len(in.HTML), now, now)
+		(slug, title, public, password_hash, expires_at, current_ver, size_bytes, created_at, updated_at, owner_id)
+		VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
+		slug, in.Title, in.Public, nullString(in.PasswordHash), nullTime(in.ExpiresAt), len(in.HTML), now, now, nullID(in.OwnerID))
 	if err != nil {
 		return Artifact{}, err
 	}
@@ -206,6 +238,9 @@ type UpdateInput struct {
 	Public       *bool
 	PasswordHash *string    // "" clears the password
 	ExpiresAt    *time.Time // zero clears the expiry
+	Locked       *bool      // operator lock (keeps the artifact private)
+	ShareHistory *bool
+	QuotaBytes   int64 // > 0 refuses new HTML that would take the owner over it
 }
 
 // Update applies in to slug. New HTML becomes version current+1.
@@ -226,6 +261,19 @@ func (s *Store) Update(ctx context.Context, slug string, in UpdateInput) (Artifa
 	exec := func(q string, args ...any) error {
 		_, err := tx.ExecContext(ctx, q, args...)
 		return err
+	}
+	if in.HTML != nil && in.QuotaBytes > 0 {
+		var owner int64
+		if err := tx.QueryRowContext(ctx, "SELECT coalesce(owner_id, 0) FROM artifacts WHERE slug = ?", slug).Scan(&owner); err != nil {
+			return Artifact{}, err
+		}
+		used, err := usage(ctx, tx, owner)
+		if err != nil {
+			return Artifact{}, err
+		}
+		if owner != 0 && used+int64(len(in.HTML)) > in.QuotaBytes {
+			return Artifact{}, ErrQuota
+		}
 	}
 	if in.HTML != nil {
 		if err := exec("INSERT INTO versions(slug, n, html, created_at) VALUES (?, ?, ?, ?)", slug, cur+1, in.HTML, now); err != nil {
@@ -256,6 +304,16 @@ func (s *Store) Update(ctx context.Context, slug string, in UpdateInput) (Artifa
 			return Artifact{}, err
 		}
 	}
+	if in.Locked != nil {
+		if err := exec("UPDATE artifacts SET operator_locked = ? WHERE slug = ?", *in.Locked, slug); err != nil {
+			return Artifact{}, err
+		}
+	}
+	if in.ShareHistory != nil {
+		if err := exec("UPDATE artifacts SET share_history = ? WHERE slug = ?", *in.ShareHistory, slug); err != nil {
+			return Artifact{}, err
+		}
+	}
 	if err := exec("UPDATE artifacts SET updated_at = ? WHERE slug = ?", now, slug); err != nil {
 		return Artifact{}, err
 	}
@@ -265,12 +323,16 @@ func (s *Store) Update(ctx context.Context, slug string, in UpdateInput) (Artifa
 	return s.Get(ctx, slug)
 }
 
-const columns = "slug, title, public, coalesce(password_hash, ''), session_epoch, coalesce(expires_at, 0), current_ver, size_bytes, created_at, updated_at"
+const columns = "a.slug, a.title, a.public, coalesce(a.password_hash, ''), a.session_epoch, coalesce(a.expires_at, 0), a.current_ver, a.size_bytes, a.created_at, a.updated_at, " +
+	"coalesce(a.owner_id, 0), coalesce(u.handle, ''), (a.owner_id IS NULL OR u.status = 'active'), a.operator_locked, a.share_history"
+
+const from = " FROM artifacts a LEFT JOIN users u ON u.id = a.owner_id"
 
 func scan(row interface{ Scan(...any) error }) (Artifact, error) {
 	var a Artifact
 	var exp, created, updated int64
-	err := row.Scan(&a.Slug, &a.Title, &a.Public, &a.PasswordHash, &a.SessionEpoch, &exp, &a.CurrentVer, &a.SizeBytes, &created, &updated)
+	err := row.Scan(&a.Slug, &a.Title, &a.Public, &a.PasswordHash, &a.SessionEpoch, &exp, &a.CurrentVer, &a.SizeBytes, &created, &updated,
+		&a.OwnerID, &a.OwnerHandle, &a.OwnerActive, &a.OperatorLocked, &a.ShareHistory)
 	if err != nil {
 		return Artifact{}, err
 	}
@@ -283,19 +345,26 @@ func scan(row interface{ Scan(...any) error }) (Artifact, error) {
 
 // Get returns one artifact's metadata.
 func (s *Store) Get(ctx context.Context, slug string) (Artifact, error) {
-	a, err := scan(s.db.QueryRowContext(ctx, "SELECT "+columns+" FROM artifacts WHERE slug = ?", slug))
+	a, err := scan(s.db.QueryRowContext(ctx, "SELECT "+columns+from+" WHERE a.slug = ?", slug))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Artifact{}, ErrNotFound
 	}
 	return a, err
 }
 
-// List returns artifacts whose title or slug contains query, newest first.
-func (s *Store) List(ctx context.Context, query string) ([]Artifact, error) {
+// Owner filters List: AllOwners lists everything, OperatorOwner only the operator's, n > 0 one member's.
+const (
+	AllOwners     int64 = -1
+	OperatorOwner int64 = 0
+)
+
+// List returns artifacts whose title or slug contains query, newest first, filtered by owner.
+func (s *Store) List(ctx context.Context, query string, owner int64) ([]Artifact, error) {
 	like := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(strings.ToLower(query)) + "%"
-	rows, err := s.db.QueryContext(ctx, "SELECT "+columns+` FROM artifacts
-		WHERE lower(title) LIKE ? ESCAPE '\' OR slug LIKE ? ESCAPE '\'
-		ORDER BY updated_at DESC, slug`, like, like)
+	rows, err := s.db.QueryContext(ctx, "SELECT "+columns+from+`
+		WHERE (lower(a.title) LIKE ? ESCAPE '\' OR a.slug LIKE ? ESCAPE '\')
+		AND (? = -1 OR coalesce(a.owner_id, 0) = ?)
+		ORDER BY a.updated_at DESC, a.slug`, like, like, owner, owner)
 	if err != nil {
 		return nil, err
 	}
@@ -374,6 +443,13 @@ func nullString(v string) any {
 		return nil
 	}
 	return v
+}
+
+func nullID(id int64) any {
+	if id == 0 {
+		return nil
+	}
+	return id
 }
 
 func nullTime(t time.Time) any {
