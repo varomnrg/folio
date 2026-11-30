@@ -161,3 +161,15 @@
   .i-check { --i: url("vendor/icons/check.svg"); }
   .i-x { --i: url("vendor/icons/x.svg"); }
 }
+
+@layer folio {
+  /* Theme switch (System / Light / Dark) */
+  .theme-switch { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .theme-switch button:not([data-slot="tabs-tab"]) {
+    height: 1.8rem; padding: 0 0.6rem; border: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: 0.8rem;
+  }
+  .theme-switch button:not([data-slot="tabs-tab"]) + button { border-left: 1px solid var(--line); }
+  .theme-switch button:not([data-slot="tabs-tab"]):hover { background: var(--soft); color: var(--ink); }
+  .theme-switch button[aria-pressed="true"]:not([data-slot="tabs-tab"]) { background: var(--ink); color: var(--paper); }
+  .theme-switch :focus-visible { outline-offset: -2px; }
+}

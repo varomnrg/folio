@@ -243,6 +243,33 @@ func main() {
 		eval(&defined, `["ui-menu","ui-alert-dialog","ui-switch","ui-tabs","ui-toast-region"].every(t => customElements.get(t))`))
 	check("ui-sdk elements are defined", defined, "custom elements missing")
 
+	// Theme: the saved choice is applied before paint and drives color-scheme; the switch control
+	// (injected here, since pages place it themselves) stores and applies clicks.
+	var themeRes string
+	must("theme", chromedp.Navigate(*privateURL+"/"), settle,
+		eval(&themeRes, `(() => {
+  const out = [];
+  const scheme = () => getComputedStyle(document.documentElement).colorScheme;
+  document.body.insertAdjacentHTML("beforeend", '<div id="ts" role="group" data-theme-switch hidden><button data-theme-choice="system">S</button><button data-theme-choice="light">L</button><button data-theme-choice="dark">D</button></div>');
+  document.dispatchEvent(new Event("DOMContentLoaded")); // run theme.js's setup for the injected control
+  out.push(document.documentElement.dataset.theme === undefined && !document.getElementById("ts").hidden);
+  document.querySelector('[data-theme-choice="dark"]').click();
+  out.push(document.documentElement.dataset.theme === "dark" && scheme() === "dark" && localStorage.getItem("folio.theme") === "dark");
+  document.querySelector('[data-theme-choice="light"]').click();
+  out.push(document.documentElement.dataset.theme === "light" && scheme() === "light");
+  return out.join(",");
+})()`))
+	check("theme: choices set data-theme and color-scheme", themeRes == "true,true,true", themeRes)
+	var persisted string
+	must("theme reload", chromedp.Navigate(*privateURL+"/"),
+		eval(&persisted, `document.documentElement.dataset.theme + "|" + getComputedStyle(document.documentElement).colorScheme`))
+	check("theme: choice survives reload", persisted == "light|light", persisted)
+	var publicTheme string
+	must("theme public", chromedp.Navigate(*publicURL+"/a/smoke-public/"), settle,
+		eval(&publicTheme, `String(document.documentElement.dataset.theme) + "|" + document.scripts.length`))
+	check("theme: public page ignores it and has no script", publicTheme == "undefined|0", publicTheme)
+	must("theme reset", chromedp.Navigate(*privateURL+"/"), eval(&themeRes, `(localStorage.removeItem("folio.theme"), "")`))
+
 	// Row menu opens by keyboard and offers copy.
 	var menuOpen bool
 	must("menu", chromedp.Focus(chromedp.CSS(`tr:first-child ui-menu-trigger button`)), chromedp.KeyEvent(kb.Enter), settle,
