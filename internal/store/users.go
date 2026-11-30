@@ -258,7 +258,9 @@ type APIToken struct {
 }
 
 // Expired reports whether t's expiry has passed.
-func (t APIToken) Expired(now time.Time) bool { return !t.ExpiresAt.IsZero() && !now.Before(t.ExpiresAt) }
+func (t APIToken) Expired(now time.Time) bool {
+	return !t.ExpiresAt.IsZero() && !now.Before(t.ExpiresAt)
+}
 
 // MaxAPITokens is the per-member token limit.
 const MaxAPITokens = 10

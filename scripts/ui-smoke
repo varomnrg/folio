@@ -31,10 +31,10 @@ priv=127.0.0.1:${FOLIO_SMOKE_PORT:-18390}
 pub=127.0.0.1:$(( ${FOLIO_SMOKE_PORT:-18390} + 1 ))
 (cd "$work" && FOLIO_PRIVATE_ADDR=$priv FOLIO_PRIVATE_BASE_URL=http://$priv \
   FOLIO_PUBLIC_ADDR=$pub FOLIO_PUBLIC_BASE_URL=http://$pub \
-  FOLIO_OPERATOR_TOKEN_FILE="$work/token" exec ./folio >"$work/folio.log" 2>&1) &
+  FOLIO_OPERATOR_TOKEN_FILE="$work/token" FOLIO_DEV=1 exec ./folio >"$work/folio.log" 2>&1) &
 pid=$!
 for _ in $(seq 50); do curl -fs -o /dev/null "http://$priv/" && break; sleep 0.1; done
 
 [ -n "$shots" ] && mkdir -p "$shots"
 (cd tools/uismoke && go run . -private "http://$priv" -public "http://$pub" \
-  -token-file "$work/token" -chrome "$chrome" ${shots:+-out "$(cd "$OLDPWD" && realpath "$shots")"})
+  -token-file "$work/token" -log "$work/folio.log" -chrome "$chrome" ${shots:+-out "$(cd "$OLDPWD" && realpath "$shots")"})

@@ -173,7 +173,9 @@ func usage(ctx context.Context, q interface {
 }
 
 // Usage returns a member's stored bytes.
-func (s *Store) Usage(ctx context.Context, owner int64) (int64, error) { return usage(ctx, s.db, owner) }
+func (s *Store) Usage(ctx context.Context, owner int64) (int64, error) {
+	return usage(ctx, s.db, owner)
+}
 
 // Create stores a new artifact. A taken slug gets -2, -3, … and is never overwritten.
 func (s *Store) Create(ctx context.Context, in CreateInput) (Artifact, error) {

@@ -62,8 +62,8 @@ var (
 )
 
 var (
-	handleRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,30}$`)
-	emailRE  = regexp.MustCompile(`^[^@\s<>"',;]+@[^@\s<>"',;]+\.[^@\s<>"',;]+$`)
+	handleRE        = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,30}$`)
+	emailRE         = regexp.MustCompile(`^[^@\s<>"',;]+@[^@\s<>"',;]+\.[^@\s<>"',;]+$`)
 	reservedHandles = map[string]bool{"admin": true, "operator": true, "folio": true, "root": true, "me": true, "system": true}
 )
 

@@ -169,10 +169,10 @@ func (a *App) wrap(mux *http.ServeMux, name string) http.Handler {
 
 // access is what a request may do with an artifact.
 type access struct {
-	ok       bool
-	versions bool // may open earlier versions
-	ownerOrShare bool // reached through ownership or a share (skip the password)
-	sharedTo int64    // recipient id when reached through a share
+	ok           bool
+	versions     bool  // may open earlier versions
+	ownerOrShare bool  // reached through ownership or a share (skip the password)
+	sharedTo     int64 // recipient id when reached through a share
 }
 
 // accessFor decides whether the request may view art on surface s, and how.

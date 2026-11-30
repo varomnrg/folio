@@ -27,20 +27,20 @@ type Service struct {
 
 // Info is an artifact's metadata as returned to agents and the dashboard.
 type Info struct {
-	Slug        string `json:"slug"`
-	Title       string `json:"title"`
-	Version     int    `json:"version"`
-	URL         string `json:"url"`
-	PublicURL   string `json:"public_url,omitempty"`
-	Public      bool   `json:"public"`
-	HasPassword bool   `json:"has_password"`
-	ExpiresAt   string `json:"expires_at,omitempty"`
-	Expired     bool   `json:"expired,omitempty"`
-	SizeBytes   int64  `json:"size_bytes"`
-	UpdatedAt   string `json:"updated_at"`
-	Owner       string `json:"owner,omitempty"` // member handle; empty for the operator
-	Locked      bool   `json:"locked_private,omitempty"`
-	ShareHistory bool  `json:"share_history,omitempty"`
+	Slug         string `json:"slug"`
+	Title        string `json:"title"`
+	Version      int    `json:"version"`
+	URL          string `json:"url"`
+	PublicURL    string `json:"public_url,omitempty"`
+	Public       bool   `json:"public"`
+	HasPassword  bool   `json:"has_password"`
+	ExpiresAt    string `json:"expires_at,omitempty"`
+	Expired      bool   `json:"expired,omitempty"`
+	SizeBytes    int64  `json:"size_bytes"`
+	UpdatedAt    string `json:"updated_at"`
+	Owner        string `json:"owner,omitempty"` // member handle; empty for the operator
+	Locked       bool   `json:"locked_private,omitempty"`
+	ShareHistory bool   `json:"share_history,omitempty"`
 }
 
 // InfoOf converts store metadata to Info.

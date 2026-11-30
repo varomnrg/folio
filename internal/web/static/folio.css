@@ -177,8 +177,8 @@
 /* Members, sharing and friends (M2). */
 @layer folio {
   .brand { margin-right: 0; }
-  .nav { display: flex; gap: 0.9rem; margin-right: auto; font-size: 0.88rem; }
-  .nav a { text-decoration: none; color: var(--muted); }
+  .nav { display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; margin-right: auto; font-size: 0.88rem; }
+  .nav a { text-decoration: none; color: var(--muted); white-space: nowrap; }
   .nav a:hover { color: var(--ink); }
   .top .spacer { flex: 1; }
   .top form { margin: 0; }

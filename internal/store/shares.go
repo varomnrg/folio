@@ -67,9 +67,9 @@ func (s *Store) SharesOf(ctx context.Context, slug string) ([]ShareEntry, error)
 // Shared is an artifact shared with a user, as the recipient sees it.
 type Shared struct {
 	Artifact
-	SenderID  int64
-	SharedAt  time.Time
-	Seen      bool
+	SenderID int64
+	SharedAt time.Time
+	Seen     bool
 }
 
 // SharedWith lists what is shared with a user and still visible: unexpired, private or public,

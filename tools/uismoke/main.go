@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -33,7 +34,22 @@ var (
 	tokenFile  = flag.String("token-file", "", "operator token file")
 	outDir     = flag.String("out", "", "screenshot directory (optional)")
 	chrome     = flag.String("chrome", "", "Chromium executable")
+	logFile    = flag.String("log", "", "folio log (FOLIO_DEV=1) to read emailed links from; enables member checks")
 )
+
+// lastLink returns the newest link of kind (invite, auth) written to folio's dev mail log.
+func lastLink(kind string) string {
+	b, err := os.ReadFile(*logFile)
+	if err != nil {
+		return ""
+	}
+	re := regexp.MustCompile(`https?://[^\s"\\]+/` + kind + `/[A-Za-z0-9_-]+`)
+	all := re.FindAllString(string(b), -1)
+	if len(all) == 0 {
+		return ""
+	}
+	return all[len(all)-1]
+}
 
 var failed bool
 
@@ -204,6 +220,40 @@ func main() {
 	}
 	settle := act(chromedp.Sleep(400 * time.Millisecond))
 
+	// Members: invite a friend from the Friends page and accept in the same browser; the session
+	// cookie lives on the public origin, so private and public pages both stay reachable.
+	memberPages := []struct{ name, url string }{}
+	if *logFile != "" {
+		var invited string
+		must("invite", chromedp.Navigate(*privateURL+"/friends"), settle,
+			chromedp.SetValue(chromedp.CSS(`input[name="email"]`), "smoke@example.test"),
+			chromedp.SetValue(chromedp.CSS(`input[name="handle"]`), "smoke"),
+			chromedp.Click(chromedp.CSS(`button[value="invite"]`)), chromedp.Sleep(800*time.Millisecond),
+			eval(&invited, `location.pathname + location.search`))
+		link := lastLink("invite")
+		check("invite sends a link", strings.HasPrefix(invited, "/friends?n=invited") && link != "", invited)
+		var at string
+		must("accept", chromedp.Navigate(link), settle, chromedp.Click(chromedp.CSS(`form button.primary`)),
+			chromedp.Sleep(800*time.Millisecond), eval(&at, `location.pathname`))
+		check("accepting the invite signs in to /me", at == "/me", at)
+		var opened bool
+		must("member publish", eval(&opened, `(document.querySelector("details.publish").open = true)`),
+			chromedp.SetValue(chromedp.CSS(`input[name="title"]`), "Smoke member page"),
+			chromedp.SetValue(chromedp.CSS(`textarea[name="html"]`), html),
+			chromedp.Click(chromedp.CSS(`details.publish button.primary`)), chromedp.Sleep(800*time.Millisecond),
+			eval(&at, `location.pathname`))
+		check("member publishes from the web", at == "/me/a/smoke-member-page", at)
+		memberPages = []struct{ name, url string }{
+			{"me", *publicURL + "/me"},
+			{"me-detail", *publicURL + "/me/a/smoke-member-page"},
+			{"me-tokens", *publicURL + "/me/tokens"},
+			{"me-shared", *publicURL + "/me/shared"},
+			{"me-settings", *publicURL + "/me/settings"},
+			{"friends", *privateURL + "/friends"},
+			{"login", *publicURL + "/login"},
+		}
+	}
+
 	pages := []struct{ name, url string }{
 		{"dashboard", *privateURL + "/"},
 		{"detail", *privateURL + "/manage/smoke-private"},
@@ -212,6 +262,7 @@ func main() {
 		{"locked-public", *publicURL + "/a/smoke-locked/"},
 		{"notfound-public", *publicURL + "/a/nothing/"},
 	}
+	pages = append(pages, memberPages...)
 	for _, scheme := range []string{"light", "dark"} {
 		for _, size := range []struct {
 			name string
@@ -243,16 +294,14 @@ func main() {
 		eval(&defined, `["ui-menu","ui-alert-dialog","ui-switch","ui-tabs","ui-toast-region"].every(t => customElements.get(t))`))
 	check("ui-sdk elements are defined", defined, "custom elements missing")
 
-	// Theme: the saved choice is applied before paint and drives color-scheme; the switch control
-	// (injected here, since pages place it themselves) stores and applies clicks.
+	// Theme: the header switch is shown, stores the choice, and drives color-scheme before paint.
 	var themeRes string
 	must("theme", chromedp.Navigate(*privateURL+"/"), settle,
 		eval(&themeRes, `(() => {
   const out = [];
   const scheme = () => getComputedStyle(document.documentElement).colorScheme;
-  document.body.insertAdjacentHTML("beforeend", '<div id="ts" role="group" data-theme-switch hidden><button data-theme-choice="system">S</button><button data-theme-choice="light">L</button><button data-theme-choice="dark">D</button></div>');
-  document.dispatchEvent(new Event("DOMContentLoaded")); // run theme.js's setup for the injected control
-  out.push(document.documentElement.dataset.theme === undefined && !document.getElementById("ts").hidden);
+  const ts = document.querySelector("header [data-theme-switch]");
+  out.push(document.documentElement.dataset.theme === undefined && !!ts && !ts.hidden && ts.offsetParent !== null);
   document.querySelector('[data-theme-choice="dark"]').click();
   out.push(document.documentElement.dataset.theme === "dark" && scheme() === "dark" && localStorage.getItem("folio.theme") === "dark");
   document.querySelector('[data-theme-choice="light"]').click();
@@ -284,11 +333,15 @@ func main() {
 		eval(&toastText, `(document.querySelector('ui-toast-region') || {}).textContent || ""`))
 	check("copy shows the toast", strings.Contains(toastText, "Link copied"), fmt.Sprintf("toast %q", toastText))
 
-	// Tabs switch by keyboard.
+	// Tabs switch by keyboard (Settings → the next tab: Sharing when members are on, else Versions).
 	var versionsShown bool
+	next := "versions"
+	if *logFile != "" {
+		next = "sharing"
+	}
 	must("tabs", chromedp.Focus(chromedp.CSS(`ui-tabs-tab[value="settings"] button`)), chromedp.KeyEvent(kb.ArrowRight), settle,
-		eval(&versionsShown, `(() => { const p = document.querySelector('ui-tabs-panel[value="versions"]'); return !!p && !p.hidden && p.offsetParent !== null })()`))
-	check("tabs switch with arrow keys", versionsShown, "versions panel not shown")
+		eval(&versionsShown, `(() => { const p = document.querySelector('ui-tabs-panel[value="`+next+`"]'); return !!p && !p.hidden && p.offsetParent !== null })()`))
+	check("tabs switch with arrow keys", versionsShown, next+" panel not shown")
 
 	// Delete opens the confirm dialog; cancel keeps the artifact.
 	var dialogOpen bool

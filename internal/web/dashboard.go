@@ -261,7 +261,7 @@ func (d *dashboard) friends(w http.ResponseWriter, r *http.Request) {
 	d.app.privatePage(w, http.StatusOK, "friends", map[string]any{
 		"Title": "Friends", "Rows": rows, "DefaultQuotaMiB": d.app.Accounts.DefaultQuota >> 20,
 		"MailExhausted": d.app.Accounts.MailExhausted(r.Context()),
-		"Link": r.URL.Query().Get("link") != "", "Notice": r.URL.Query().Get("n"),
+		"Link":          r.URL.Query().Get("link") != "", "Notice": r.URL.Query().Get("n"),
 	})
 }
 
