@@ -82,6 +82,13 @@ func (a *Accounts) notify(ctx context.Context, actor artifacts.Actor, art store.
 		return
 	}
 	public := a.PublicBase + "/a/" + art.Slug + "/"
+	// Titles go into a header: fold any line breaks or control characters to spaces.
+	art.Title = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return ' '
+		}
+		return r
+	}, art.Title)
 	var text strings.Builder
 	text.WriteString(sender + " shared \"" + art.Title + "\" with you on folio.\n\n")
 	lead := sender + " shared “" + art.Title + "” with you on folio."

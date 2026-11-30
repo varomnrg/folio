@@ -57,7 +57,7 @@ type App struct {
 	Accounts       *members.Accounts
 	PublicIPHeader string
 	limiter        *limiter
-	formLimiter    *limiter
+	publicSecure   bool // the public site is https (set by PublicHandler)
 }
 
 // NewApp prepares the shared state. acc may be nil (no member features).
@@ -67,7 +67,7 @@ func NewApp(ctx context.Context, svc *artifacts.Service, acc *members.Accounts, 
 		return nil, err
 	}
 	return &App{Svc: svc, Accounts: acc, UnlockKey: key, Log: log, MCP: mcpHandler, MemberMCP: memberMCP, PublicIPHeader: publicIPHeader,
-		limiter: newLimiter(10, time.Minute), formLimiter: newLimiter(30, time.Minute)}, nil
+		limiter: newLimiter(10, time.Minute)}, nil
 }
 
 func (a *App) membersOn() bool { return a.Accounts.Enabled() }
@@ -96,6 +96,7 @@ func (a *App) common(mux *http.ServeMux) {
 // PublicHandler serves only public, unexpired artifacts.
 func (a *App) PublicHandler(baseURL string) http.Handler {
 	s := surface{public: true, ipHeader: a.PublicIPHeader, secure: strings.HasPrefix(baseURL, "https://")}
+	a.publicSecure = s.secure
 	mux := http.NewServeMux()
 	a.common(mux)
 	mux.HandleFunc("GET /a/{slug}/{$}", func(w http.ResponseWriter, r *http.Request) { a.view(w, r, s, 0, false) })

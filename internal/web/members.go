@@ -23,16 +23,15 @@ func sessionCookieName(secure bool) string {
 	return sessionCookiePlain
 }
 
-// sessionUser returns the signed-in user on the public site, or the zero User.
+// sessionUser returns the signed-in user on the public site, or the zero User. Over https only the
+// __Host- cookie counts, so a sibling subdomain cannot plant a session.
 func (a *App) sessionUser(r *http.Request) store.User {
 	if !a.membersOn() {
 		return store.User{}
 	}
-	for _, name := range []string{sessionCookieSecure, sessionCookiePlain} {
-		if c, err := r.Cookie(name); err == nil {
-			if u, err := a.Accounts.Session(r.Context(), c.Value); err == nil {
-				return u
-			}
+	if c, err := r.Cookie(sessionCookieName(a.publicSecure)); err == nil {
+		if u, err := a.Accounts.Session(r.Context(), c.Value); err == nil {
+			return u
 		}
 	}
 	return store.User{}
@@ -181,10 +180,8 @@ func (m *member) consume(kind string) http.HandlerFunc {
 }
 
 func (m *member) logout(w http.ResponseWriter, r *http.Request) {
-	for _, name := range []string{sessionCookieSecure, sessionCookiePlain} {
-		if c, err := r.Cookie(name); err == nil {
-			_ = m.app.Svc.Store.DeleteSession(r.Context(), c.Value)
-		}
+	if c, err := r.Cookie(sessionCookieName(m.s.secure)); err == nil {
+		_ = m.app.Svc.Store.DeleteSession(r.Context(), c.Value)
 	}
 	m.app.clearSession(w, m.s)
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
