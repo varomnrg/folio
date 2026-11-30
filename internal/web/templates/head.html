@@ -7,7 +7,8 @@
 <meta name="color-scheme" content="light dark">
 <meta property="csp-nonce">
 <title>{{.Title}} · folio</title>
-<link rel="stylesheet" href="{{asset "vendor/ui-sdk/web.css"}}">
+{{if .Script}}<script src="{{asset "theme.js"}}"></script>
+{{end}}<link rel="stylesheet" href="{{asset "vendor/ui-sdk/web.css"}}">
 <link rel="stylesheet" href="{{asset "ui.css"}}">
 <link rel="stylesheet" href="{{asset "folio.css"}}">
 {{if .Script}}<script type="module" src="{{asset "folio.js"}}"></script>{{end}}
@@ -19,3 +20,10 @@
 {{define "toasts"}}<ui-toast-region>
 <template><ui-toast><ui-toast-title></ui-toast-title><ui-toast-description></ui-toast-description></ui-toast></template>
 </ui-toast-region>{{end}}
+
+
+{{define "theme"}}<div class="theme-switch" role="group" aria-label="Theme" data-theme-switch hidden>
+<button type="button" data-theme-choice="system" aria-pressed="true">System</button>
+<button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+<button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+</div>{{end}}
