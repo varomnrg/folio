@@ -103,6 +103,9 @@ func (a *App) PublicHandler(baseURL string) http.Handler {
 	mux.HandleFunc("POST /a/{slug}/unlock", func(w http.ResponseWriter, r *http.Request) { a.unlock(w, r, s) })
 	mux.HandleFunc("GET /a/{slug}", redirectSlash)
 	if a.membersOn() {
+		// Versions on the public site: owners, and recipients the owner allowed (accessFor decides).
+		mux.HandleFunc("GET /a/{slug}/v/{n}/{$}", func(w http.ResponseWriter, r *http.Request) { a.viewVersion(w, r, s, false) })
+		mux.HandleFunc("GET /a/{slug}/v/{n}/raw", func(w http.ResponseWriter, r *http.Request) { a.viewVersion(w, r, s, true) })
 		a.memberRoutes(mux, s, baseURL)
 	}
 	return a.wrap(mux, "public")
