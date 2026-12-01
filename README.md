@@ -28,13 +28,13 @@ Then point an MCP client at `http://127.0.0.1:8080/mcp` with `Authorization: Bea
 - **Private** (`FOLIO_PRIVATE_ADDR`) is the operator surface: dashboard, MCP and every artifact,
   including old versions. Expose it only on a network you trust.
 - **Public** (`FOLIO_PUBLIC_ADDR`, optional) serves artifacts marked public. With email
-  configured it also hosts **members**: friends the operator invites by email. They sign in with an
+  configured it also hosts **members**: users the operator invites by email. They sign in with an
   emailed link, manage their own artifacts and agent tokens at `/me`, and connect agents to the
   public `/mcp`. It never serves operator functions.
 
 ## Members and sharing
 
-- **Invite only.** The operator invites an email and a handle from **Friends**; the handle is
+- **Invite only.** The operator invites an email and a handle from **Users**; the handle is
   shown as the publisher of their pages. The operator can disable a member (sign-out, tokens off,
   artifacts hidden) and re-enable them; members delete their own accounts.
 - **Members' private artifacts stay private in folio.** The operator dashboard and operator MCP

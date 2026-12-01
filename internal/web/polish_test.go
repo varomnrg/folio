@@ -189,6 +189,21 @@ func TestS48_SharedBy(t *testing.T) {
 	}
 }
 
+// S57 (dashboard part): the description set on the detail page reaches the public preview.
+func TestS57_DescriptionFromDashboard(t *testing.T) {
+	e := newEnv(t)
+	e.publish(map[string]any{"slug": "d", "public": true})
+	if r := e.dash("d", url.Values{"action": {"set-description"}, "description": {"Quarterly numbers"}}); r.status != 303 {
+		t.Fatalf("set: %d", r.status)
+	}
+	if r := get(t, e.public.URL+"/a/d/"); !strings.Contains(r.body, `og:description" content="Quarterly numbers"`) {
+		t.Fatal("description not in the preview")
+	}
+	if r := e.dash("d", url.Values{"action": {"set-description"}, "description": {strings.Repeat("x", 301)}}); r.status != 400 {
+		t.Fatalf("long description: %d", r.status)
+	}
+}
+
 // S59: the connect guide shows the new token once, then only placeholders; it needs no script.
 func TestS59_ConnectGuide(t *testing.T) {
 	e := newEnv(t)

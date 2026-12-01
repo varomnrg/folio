@@ -259,6 +259,7 @@
     .tabs { padding: 0 var(--s2); }
     .page { padding: var(--s5) var(--s4) var(--s6); }
     .row .col, .list-head .col, .hide-sm, .viewer-bar .hide-sm { display: none; }
+    .row .side[class*=" w"] { width: auto; }
     .inline { flex-direction: column; align-items: stretch; }
     .inline > .field.narrow { flex: none; }
     .split { grid-template-columns: 1fr; }

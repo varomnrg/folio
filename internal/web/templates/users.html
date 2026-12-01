@@ -25,7 +25,7 @@
 <span class="col"><a href="/?owner={{.Handle}}">{{.Artifacts}}</a></span>
 <span class="col" title="{{pct .Used .QuotaBytes}}% used">{{size .Used}} / {{size .QuotaBytes}}</span>
 <span class="col">{{.Login}}</span>
-<div class="side">
+<div class="side w8">
 <span class="badge{{if eq .Status "disabled"}} danger{{end}}">{{if eq .Status "invited"}}pending{{else}}{{.Status}}{{end}}</span>
 <details class="more"><summary class="button ghost sm icon" aria-label="Manage {{.Handle}}">{{template "icon" "ellipsis"}}</summary>
 <div class="more-body">

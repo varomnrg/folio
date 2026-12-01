@@ -349,6 +349,9 @@ func (m *member) action(w http.ResponseWriter, r *http.Request, u store.User) {
 	case "clear-expiry":
 		zero := 0
 		in.ExpiresInDays = &zero
+	case "set-description":
+		desc := r.PostFormValue("description")
+		in.Description = &desc
 	case "history-on":
 		in.ShareHistory = &t
 	case "history-off":

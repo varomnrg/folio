@@ -17,6 +17,13 @@
 </form>
 {{end}}
 
+{{/* Link-preview description. Input: .A, .Action. */}}
+{{define "descfield"}}<form class="form" method="post" action="{{.Action}}">
+<div class="field"><label for="desc">Description</label><textarea id="desc" name="description" maxlength="300" rows="2" placeholder="Shown in link previews of public pages">{{.A.Description}}</textarea>
+<span class="hint">Empty uses the page's own meta description. Previews appear only while it's public.</span></div>
+<button class="sm self-start" name="action" value="set-description">Save description</button>
+</form>{{end}}
+
 {{/* Version list. Input: .A, .Versions. */}}
 {{define "versions"}}<div class="rows">
 {{range .Versions}}<div class="row"><div class="grow"><a class="t" href="/a/{{$.A.Slug}}/{{if ne .N $.A.Version}}v/{{.N}}/{{end}}">v{{.N}}</a><div class="m">{{date .CreatedAt}} · {{size .SizeBytes}}</div></div>{{if eq .N $.A.Version}}<span class="badge">current</span>{{end}}</div>{{end}}

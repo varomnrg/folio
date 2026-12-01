@@ -220,18 +220,18 @@ func main() {
 	}
 	settle := act(chromedp.Sleep(400 * time.Millisecond))
 
-	// Members: invite a friend from the Friends page and accept in the same browser; the session
+	// Members: invite a user from the Users page and accept in the same browser; the session
 	// cookie lives on the public origin, so private and public pages both stay reachable.
 	memberPages := []struct{ name, url string }{}
 	if *logFile != "" {
 		var invited string
-		must("invite", chromedp.Navigate(*privateURL+"/friends"), settle,
+		must("invite", chromedp.Navigate(*privateURL+"/users"), settle,
 			chromedp.SetValue(chromedp.CSS(`input[name="email"]`), "smoke@example.test"),
 			chromedp.SetValue(chromedp.CSS(`input[name="handle"]`), "smoke"),
 			chromedp.Click(chromedp.CSS(`button[value="invite"]`)), chromedp.Sleep(800*time.Millisecond),
 			eval(&invited, `location.pathname + location.search`))
 		link := lastLink("invite")
-		check("invite sends a link", strings.HasPrefix(invited, "/friends?n=invited") && link != "", invited)
+		check("invite sends a link", strings.HasPrefix(invited, "/users?n=invited") && link != "", invited)
 		var at string
 		must("accept", chromedp.Navigate(link), settle, chromedp.Click(chromedp.CSS(`form button.primary`)),
 			chromedp.Sleep(800*time.Millisecond), eval(&at, `location.pathname`))
@@ -249,7 +249,8 @@ func main() {
 			{"me-tokens", *publicURL + "/me/tokens"},
 			{"me-shared", *publicURL + "/me/shared"},
 			{"me-settings", *publicURL + "/me/settings"},
-			{"friends", *privateURL + "/friends"},
+			{"users", *privateURL + "/users"},
+			{"connect", *privateURL + "/connect"},
 			{"login", *publicURL + "/login"},
 		}
 	}
@@ -321,7 +322,7 @@ func main() {
 
 	// Row menu opens by keyboard and offers copy.
 	var menuOpen bool
-	must("menu", chromedp.Focus(chromedp.CSS(`tr:first-child ui-menu-trigger button`)), chromedp.KeyEvent(kb.Enter), settle,
+	must("menu", chromedp.Focus(chromedp.CSS(`.rows .row:first-child ui-menu-trigger button`)), chromedp.KeyEvent(kb.Enter), settle,
 		eval(&menuOpen, `!!document.querySelector('[data-slot="menu-content"]:not([hidden])')`))
 	check("row menu opens from the keyboard", menuOpen, "menu content not shown")
 	must("menu close", chromedp.KeyEvent(kb.Escape))
@@ -352,9 +353,10 @@ func main() {
 
 	// The public/private switch submits its form.
 	var label string
-	must("switch", chromedp.Click(chromedp.CSS(`ui-switch`)), chromedp.Sleep(1500*time.Millisecond),
+	must("switch", chromedp.Click(chromedp.CSS(`ui-tabs-tab[value="settings"] button`)), settle,
+		chromedp.Click(chromedp.CSS(`ui-switch`)), chromedp.Sleep(1500*time.Millisecond),
 		eval(&label, `location.pathname + " | " + (document.querySelector('.switch-label') || {}).textContent`))
-	check("switch makes the artifact public", strings.Contains(label, "/manage/smoke-private") && strings.Contains(label, "Public — anyone"), fmt.Sprintf("%q", label))
+	check("switch makes the artifact public", strings.Contains(label, "/manage/smoke-private") && strings.Contains(label, "Public: anyone"), fmt.Sprintf("%q", label))
 
 	// Confirming delete removes it.
 	var path string

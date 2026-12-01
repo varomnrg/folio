@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// User is a member (invited friend) or a share recipient.
+// User is a member (invited user) or a share recipient.
 type User struct {
 	ID           int64
 	Email        string
@@ -23,7 +23,7 @@ type User struct {
 	LastLoginAt  time.Time
 }
 
-// Member reports whether u is an invited friend (as opposed to a share recipient).
+// Member reports whether u is an invited user (as opposed to a share recipient).
 func (u User) Member() bool { return u.Kind == "member" }
 
 // ErrExists means a unique value (email, handle, token name) is taken.

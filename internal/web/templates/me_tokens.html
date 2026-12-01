@@ -31,7 +31,7 @@
 <span class="col">{{date .CreatedAt}}</span>
 <span class="col">{{if .LastUsedAt.IsZero}}never{{else}}{{date .LastUsedAt}}{{end}}</span>
 <span class="col">{{if .ExpiresAt.IsZero}}never{{else if .Expired $.Now}}<span class="badge expired">expired</span>{{else}}{{date .ExpiresAt}}{{end}}</span>
-<div class="side">
+<div class="side w11">
 <form method="post" action="/me/tokens"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="name" value="{{.Name}}"><button class="ghost sm" name="action" value="regenerate">Regenerate</button></form>
 <form method="post" action="/me/tokens"><input type="hidden" name="id" value="{{.ID}}"><button class="sm danger" name="action" value="revoke">Revoke</button></form>
 </div>

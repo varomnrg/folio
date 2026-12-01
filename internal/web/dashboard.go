@@ -174,6 +174,9 @@ func (d *dashboard) action(w http.ResponseWriter, r *http.Request) {
 	case "clear-expiry":
 		zero := 0
 		in.ExpiresInDays = &zero
+	case "set-description":
+		desc := r.PostFormValue("description")
+		in.Description = &desc
 	case "delete":
 		if err := d.app.Svc.Store.Delete(r.Context(), slug); err != nil && !errors.Is(err, store.ErrNotFound) {
 			d.app.Log.Error("delete", "err", err)

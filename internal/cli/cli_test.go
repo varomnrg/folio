@@ -131,6 +131,12 @@ func TestS53_CLICommands(t *testing.T) {
 	if r = folio(env, "", "list", "renamed"); !strings.Contains(r.out, "page\tpublic\tv2\tRenamed") {
 		t.Fatalf("list: %+v", r)
 	}
+	if r = folio(env, "", "update", "page", "--public=false"); r.code != 0 || !strings.Contains(folio(env, "", "list").out, "page\tprivate") {
+		t.Fatalf("update --public=false: %+v", r)
+	}
+	if r = folio(env, "", "update", "page", "--public"); r.code != 0 || !strings.Contains(folio(env, "", "list").out, "page\tpublic") {
+		t.Fatalf("update --public: %+v", r)
+	}
 	if r = folio(env, "", "delete", "page-2"); r.code == 0 {
 		t.Fatalf("delete without confirmation succeeded: %+v", r)
 	}

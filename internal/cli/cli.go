@@ -93,7 +93,7 @@ func (c *client) run(args []string) error {
 			fs.StringVar(&f.slug, "slug", "", "readable slug")
 			fs.BoolFunc("public", "make it public", func(s string) error { f.public = "true"; return nil })
 		} else {
-			fs.StringVar(&f.public, "public", "", "true or false")
+			fs.Var(boolString{&f.public}, "public", "--public or --public=false")
 		}
 	case "get":
 		fs.BoolVar(&f.html, "html", false, "print only the HTML")
@@ -293,6 +293,18 @@ func (c *client) run(args []string) error {
 	}
 	return nil
 }
+
+// boolString is a flag usable bare (--public) or with a value (--public=false); it keeps the text.
+type boolString struct{ p *string }
+
+func (b boolString) String() string {
+	if b.p == nil {
+		return ""
+	}
+	return *b.p
+}
+func (b boolString) Set(s string) error { *b.p = s; return nil }
+func (b boolString) IsBoolFlag() bool   { return true }
 
 // reorder moves flags ahead of positional arguments so `folio publish page.html --public` works.
 func reorder(args []string, fs *flag.FlagSet) []string {

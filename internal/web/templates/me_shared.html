@@ -11,7 +11,7 @@
 <div class="grow"><a class="t" href="/a/{{.Slug}}/">{{.Title}}</a><div class="m">from {{.From}} · {{.Ago}}</div></div>
 <span class="col">{{.From}}</span>
 <span class="col">{{.Ago}}</span>
-<div class="side">
+<div class="side w85">
 {{if not .Seen}}<span class="badge new">new</span>{{end}}
 <form method="post" action="/me/settings"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="back" value="/me/shared"><button class="ghost sm" name="action" value="block">Block sender</button></form>
 </div>

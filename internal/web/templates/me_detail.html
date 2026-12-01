@@ -46,6 +46,7 @@
 <button name="action" value="set-expiry">Save</button>
 </form>
 {{if .A.ExpiresAt}}<form method="post" action="/me/a/{{.A.Slug}}"><button class="ghost sm" name="action" value="clear-expiry">Keep forever</button></form>{{end}}
+{{template "descfield" (dict "A" .A "Action" (printf "/me/a/%s" .A.Slug))}}
 </div>
 </ui-tabs-panel>
 
