@@ -301,7 +301,7 @@ func (a *App) view(w http.ResponseWriter, r *http.Request, s surface, n int, raw
 	if s.public {
 		w.Header().Set("Content-Security-Policy", publicViewerCSP)
 		w.Header().Set("Cache-Control", "private, no-store")
-		a.render(w, http.StatusOK, "viewer", data)
+		a.renderWithHead(w, http.StatusOK, "viewer", data, a.previewTags(art, n, html))
 		return
 	}
 	// Private viewer: version selector and copy link, so it loads folio's script.

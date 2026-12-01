@@ -31,7 +31,12 @@ type sink struct {
 	n  int
 }
 
-func (s *sink) Send(context.Context, mail.Message) error { s.mu.Lock(); s.n++; s.mu.Unlock(); return nil }
+func (s *sink) Send(context.Context, mail.Message) error {
+	s.mu.Lock()
+	s.n++
+	s.mu.Unlock()
+	return nil
+}
 
 type env struct {
 	t       *testing.T
@@ -159,7 +164,12 @@ func TestS53_APIMirrorsMCP(t *testing.T) {
 		json.Unmarshal(b, &m)
 		return m
 	}
-	strip := func(m map[string]any) map[string]any { delete(m, "slug"); delete(m, "url"); delete(m, "public_url"); return m }
+	strip := func(m map[string]any) map[string]any {
+		delete(m, "slug")
+		delete(m, "url")
+		delete(m, "public_url")
+		return m
+	}
 	eq := func(what string, a, b any) {
 		t.Helper()
 		x, _ := json.Marshal(a)
