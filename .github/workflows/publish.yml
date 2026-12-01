@@ -40,8 +40,8 @@ jobs:
           build-args: VERSION=${{ github.ref_name }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-      # Sign the pushed digest with the Atlas release key; services-01 deploys only images signed by
-      # it (Komplek docs/runbooks/app-releases.md). No public transparency-log entry.
+      # Sign the pushed digest with the release key from the repository secrets; a deployment that
+      # verifies signatures runs only images signed by it. No public transparency-log entry.
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: v3.0.4
