@@ -63,6 +63,8 @@ type App struct {
 	Log            *slog.Logger
 	MCP            http.Handler // nil disables /mcp
 	MemberMCP      http.Handler // nil disables the public /mcp
+	API            http.Handler // /api/v1 on the private site; nil disables it
+	MemberAPI      http.Handler // /api/v1 on the public site; nil disables it
 	Accounts       *members.Accounts
 	PublicIPHeader string
 	limiter        *limiter
@@ -118,6 +120,9 @@ func (a *App) PublicHandler(baseURL string) http.Handler {
 		mux.HandleFunc("GET /a/{slug}/v/{n}/raw", func(w http.ResponseWriter, r *http.Request) { a.viewVersion(w, r, s, true) })
 		a.memberRoutes(mux, s, baseURL)
 	}
+	if a.MemberAPI != nil {
+		mux.Handle("/api/v1/", a.MemberAPI)
+	}
 	return a.wrap(mux, "public")
 }
 
@@ -147,6 +152,9 @@ func (a *App) PrivateHandler(baseURL string) http.Handler {
 	}
 	if a.MCP != nil {
 		mux.Handle("/mcp", a.MCP)
+	}
+	if a.API != nil {
+		mux.Handle("/api/v1/", a.API)
 	}
 	return a.wrap(mux, "private")
 }
@@ -317,7 +325,7 @@ func (a *App) view(w http.ResponseWriter, r *http.Request, s surface, n int, raw
 	if s.public {
 		w.Header().Set("Content-Security-Policy", publicViewerCSP)
 		w.Header().Set("Cache-Control", "private, no-store")
-		a.render(w, http.StatusOK, "viewer", data)
+		a.renderWithHead(w, http.StatusOK, "viewer", data, a.previewTags(art, n, html))
 		return
 	}
 	// Private viewer: version selector and copy link, so it loads folio's script.

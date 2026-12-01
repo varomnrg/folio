@@ -41,6 +41,7 @@ type Artifact struct {
 	OwnerActive    bool // the owner is the operator or an active member
 	OperatorLocked bool
 	ShareHistory   bool
+	Description    string // optional, for link previews
 }
 
 // HasPassword reports whether viewing needs a password.
@@ -158,6 +159,7 @@ type CreateInput struct {
 	ExpiresAt    time.Time
 	OwnerID      int64 // 0 is the operator
 	QuotaBytes   int64 // > 0 refuses the write when the owner's total would exceed it
+	Description  string
 }
 
 // ErrQuota means a write would take the owner over their storage quota.
@@ -218,9 +220,9 @@ func (s *Store) Create(ctx context.Context, in CreateInput) (Artifact, error) {
 		}
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO artifacts
-		(slug, title, public, password_hash, expires_at, current_ver, size_bytes, created_at, updated_at, owner_id)
-		VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
-		slug, in.Title, in.Public, nullString(in.PasswordHash), nullTime(in.ExpiresAt), len(in.HTML), now, now, nullID(in.OwnerID))
+		(slug, title, public, password_hash, expires_at, current_ver, size_bytes, created_at, updated_at, owner_id, description)
+		VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)`,
+		slug, in.Title, in.Public, nullString(in.PasswordHash), nullTime(in.ExpiresAt), len(in.HTML), now, now, nullID(in.OwnerID), nullString(in.Description))
 	if err != nil {
 		return Artifact{}, err
 	}
@@ -242,7 +244,8 @@ type UpdateInput struct {
 	ExpiresAt    *time.Time // zero clears the expiry
 	Locked       *bool      // operator lock (keeps the artifact private)
 	ShareHistory *bool
-	QuotaBytes   int64 // > 0 refuses new HTML that would take the owner over it
+	Description  *string // "" clears
+	QuotaBytes   int64   // > 0 refuses new HTML that would take the owner over it
 }
 
 // Update applies in to slug. New HTML becomes version current+1.
@@ -316,6 +319,11 @@ func (s *Store) Update(ctx context.Context, slug string, in UpdateInput) (Artifa
 			return Artifact{}, err
 		}
 	}
+	if in.Description != nil {
+		if err := exec("UPDATE artifacts SET description = ? WHERE slug = ?", nullString(*in.Description), slug); err != nil {
+			return Artifact{}, err
+		}
+	}
 	if err := exec("UPDATE artifacts SET updated_at = ? WHERE slug = ?", now, slug); err != nil {
 		return Artifact{}, err
 	}
@@ -326,7 +334,7 @@ func (s *Store) Update(ctx context.Context, slug string, in UpdateInput) (Artifa
 }
 
 const columns = "a.slug, a.title, a.public, coalesce(a.password_hash, ''), a.session_epoch, coalesce(a.expires_at, 0), a.current_ver, a.size_bytes, a.created_at, a.updated_at, " +
-	"coalesce(a.owner_id, 0), coalesce(u.handle, ''), (a.owner_id IS NULL OR u.status = 'active'), a.operator_locked, a.share_history"
+	"coalesce(a.owner_id, 0), coalesce(u.handle, ''), (a.owner_id IS NULL OR u.status = 'active'), a.operator_locked, a.share_history, coalesce(a.description, '')"
 
 const from = " FROM artifacts a LEFT JOIN users u ON u.id = a.owner_id"
 
@@ -334,7 +342,7 @@ func scan(row interface{ Scan(...any) error }) (Artifact, error) {
 	var a Artifact
 	var exp, created, updated int64
 	err := row.Scan(&a.Slug, &a.Title, &a.Public, &a.PasswordHash, &a.SessionEpoch, &exp, &a.CurrentVer, &a.SizeBytes, &created, &updated,
-		&a.OwnerID, &a.OwnerHandle, &a.OwnerActive, &a.OperatorLocked, &a.ShareHistory)
+		&a.OwnerID, &a.OwnerHandle, &a.OwnerActive, &a.OperatorLocked, &a.ShareHistory, &a.Description)
 	if err != nil {
 		return Artifact{}, err
 	}

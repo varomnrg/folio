@@ -11,7 +11,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/varomnrg/folio/internal/api"
 	"github.com/varomnrg/folio/internal/artifacts"
+	"github.com/varomnrg/folio/internal/cli"
 	"github.com/varomnrg/folio/internal/config"
 	"github.com/varomnrg/folio/internal/mail"
 	"github.com/varomnrg/folio/internal/mcpserver"
@@ -23,6 +25,9 @@ import (
 var version = "dev"
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] != "serve" {
+		os.Exit(cli.Run(os.Args[1:], version, os.Stdin, os.Stdout, os.Stderr, os.Getenv))
+	}
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	if err := run(log); err != nil {
 		log.Error("folio stopped", "err", err)
@@ -44,7 +49,7 @@ func run(log *slog.Logger) error {
 	}
 	defer st.Close()
 
-	svc := &artifacts.Service{Store: st, PrivateBase: cfg.PrivateBaseURL, MaxBytes: cfg.MaxArtifactBytes, Now: time.Now}
+	svc := &artifacts.Service{Store: st, PrivateBase: cfg.PrivateBaseURL, MaxBytes: cfg.MaxArtifactBytes, Now: time.Now, WriteLimits: artifacts.NewWriteLimiter()}
 	if cfg.PublicEnabled() {
 		svc.PublicBase = cfg.PublicBaseURL
 	}
@@ -69,6 +74,13 @@ func run(log *slog.Logger) error {
 	if acc.Enabled() {
 		memberMCP = mcpserver.MemberHandler(svc, acc, maxBody)
 	}
+	var privateAPI, memberAPI http.Handler
+	if cfg.MCPEnabled() {
+		privateAPI = api.Private(svc, acc, cfg.OperatorToken, maxBody)
+	}
+	if acc.Enabled() {
+		memberAPI = api.Public(svc, acc, maxBody)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	app, err := web.NewApp(ctx, svc, acc, mcpHandler, memberMCP, cfg.PublicClientIPHeader, log)
@@ -76,6 +88,7 @@ func run(log *slog.Logger) error {
 		return err
 	}
 
+	app.API, app.MemberAPI = privateAPI, memberAPI
 	servers := []*http.Server{newServer(cfg.PrivateAddr, app.PrivateHandler(cfg.PrivateBaseURL))}
 	if cfg.PublicEnabled() {
 		servers = append(servers, newServer(cfg.PublicAddr, app.PublicHandler(cfg.PublicBaseURL)))

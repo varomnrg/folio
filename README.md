@@ -87,6 +87,58 @@ Operator (`/mcp` on the private site): `publish_artifact`, `update_artifact`, `g
 Members (`/mcp` on the public site, with an agent token from `/me/tokens`): the same artifact and
 share tools, limited to their own artifacts.
 
+## HTTP API
+
+`/api/v1` is the MCP tool set as plain JSON over HTTP: the same operations, fields and error
+texts. It takes `Authorization: Bearer <token>` only (no cookies, no CORS). On the private site the
+token is the operator token; on the public site it is a member's agent token. Responses are
+`no-store`. Each token may make 60 writes a minute, counted together with MCP; the 61st is `429`.
+
+| Method and path | Same as MCP tool |
+|---|---|
+| `GET /api/v1/artifacts?q=` | `list_artifacts` |
+| `POST /api/v1/artifacts` | `publish_artifact` (`title`, `html`, `slug`, `public`, `password`, `expires_in_days`, `description`) |
+| `GET /api/v1/artifacts/{slug}?version=` | `get_artifact` |
+| `PATCH /api/v1/artifacts/{slug}` | `update_artifact` (any of the fields above, plus `share_history`) |
+| `DELETE /api/v1/artifacts/{slug}` | `delete_artifact` |
+| `GET /api/v1/artifacts/{slug}/shares` | `list_shares` |
+| `POST /api/v1/artifacts/{slug}/shares` (`{"email"}`) | `share_artifact` |
+| `DELETE /api/v1/artifacts/{slug}/shares/{email}` | `unshare_artifact` |
+
+The share endpoints exist only when email is configured. Errors are `{"error": "…"}` with 401
+(no or wrong token), 403 (not allowed, e.g. a member making an artifact public), 404, 413 (too
+large or over quota), 400 or 429.
+
+## Command line
+
+The `folio` binary is also a client. With no arguments (or `folio serve`) it runs the server; any
+other command talks to a folio over the API. Download archives for Linux, macOS and Windows (amd64,
+arm64) and `SHA256SUMS` from the GitHub release.
+
+```sh
+folio login                      # asks for the URL and token (not echoed); saves ~/.config/folio/config, mode 0600
+folio publish page.html --public --description "Quarterly numbers" --expires 7d
+cat page.html | folio publish - --title "From a pipe"
+folio update SLUG page.html      # new version; also --title --public=false --password p --description d
+folio list [QUERY]
+folio get SLUG [--html]
+folio delete SLUG [--yes]
+folio share SLUG EMAIL | unshare SLUG EMAIL | shares SLUG
+```
+
+Credentials come from `FOLIO_URL` and `FOLIO_TOKEN` when set, else from `folio login`. Use the
+private site URL with the operator token, or the public site URL with an agent token. Every command
+takes `--json`. `publish` prints the link; the title defaults to the page's `<title>`.
+
+## Link previews
+
+The public viewer of an artifact that is public, has no password and is not locked private carries
+`og:` and `twitter:` tags (title, description, a generic folio image, URL), so pasting its link into
+a chat shows a card. Private, shared, password-protected and locked artifacts, version pages, the
+password page and the private site have none. The description is the artifact's optional
+`description` (at most 300 characters; MCP, API and CLI), else the page's
+`<meta name="description">`; it is never generated.
+
 ## License
 
 MIT. Embedded third-party components are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

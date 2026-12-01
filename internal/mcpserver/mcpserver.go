@@ -31,6 +31,7 @@ type publishIn struct {
 	Public        bool   `json:"public,omitempty" jsonschema:"Make it readable by anyone on the internet. Default false. Only when the user asks to share it publicly"`
 	Password      string `json:"password,omitempty" jsonschema:"Optional password viewers must enter"`
 	ExpiresInDays int    `json:"expires_in_days,omitempty" jsonschema:"Optional lifetime in days; default keeps it forever"`
+	Description   string `json:"description,omitempty" jsonschema:"Optional one-sentence summary (at most 300 characters) shown in link previews of public artifacts"`
 }
 
 type updateIn struct {
@@ -41,6 +42,7 @@ type updateIn struct {
 	Password      *string `json:"password,omitempty" jsonschema:"New password; empty string removes the password"`
 	ExpiresInDays *int    `json:"expires_in_days,omitempty" jsonschema:"New lifetime in days from now; 0 removes the expiry"`
 	ShareHistory  *bool   `json:"share_history,omitempty" jsonschema:"Whether people it is shared with may also open earlier versions"`
+	Description   *string `json:"description,omitempty" jsonschema:"New description (at most 300 characters); empty string removes it"`
 }
 
 type slugIn struct {
@@ -101,9 +103,14 @@ type memberInfo struct {
 	Artifacts  int    `json:"artifacts"`
 }
 
+// NoArtifactError is the not-found error agents see; it is also what the HTTP API maps to 404.
+type NoArtifactError struct{ Slug string }
+
+func (e NoArtifactError) Error() string { return "no artifact with slug " + e.Slug }
+
 func notFound(err error, slug string) error {
 	if errors.Is(err, store.ErrNotFound) {
-		return errors.New("no artifact with slug " + slug)
+		return NoArtifactError{slug}
 	}
 	return err
 }
@@ -116,6 +123,16 @@ func actorFrom(ctx context.Context, req *mcp.CallToolRequest) artifacts.Actor {
 		}
 	}
 	return artifacts.Operator
+}
+
+// limitKey names the rate-limit bucket of a tool call: the verified member token, else the operator.
+func limitKey(req *mcp.CallToolRequest) string {
+	if req != nil && req.Extra != nil && req.Extra.TokenInfo != nil {
+		if k, ok := req.Extra.TokenInfo.Extra["limit"].(string); ok {
+			return k
+		}
+	}
+	return artifacts.OperatorKey
 }
 
 // NewServer builds the MCP server. member selects the member tool set.
@@ -131,30 +148,27 @@ func NewServer(svc *artifacts.Service, acc *members.Accounts, member bool) *mcp.
 	if member {
 		publicDesc = "Publish a new self-contained HTML artifact and get its link. It is private; the user can make it public on their dashboard."
 	}
+	ops := Ops{Svc: svc, Acc: acc}
 	mcp.AddTool(s, &mcp.Tool{Name: "publish_artifact", Description: publicDesc},
 		func(ctx context.Context, req *mcp.CallToolRequest, in publishIn) (*mcp.CallToolResult, artifacts.Info, error) {
-			info, err := svc.PublishAs(ctx, actorFrom(ctx, req), true, artifacts.PublishInput(in))
+			if err := ops.Allow(limitKey(req)); err != nil {
+				return nil, artifacts.Info{}, err
+			}
+			info, err := ops.Publish(ctx, actorFrom(ctx, req), in)
 			return nil, info, err
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "update_artifact", Description: "Change one of your artifacts. New html becomes the next version (older versions stay viewable to you)."},
 		func(ctx context.Context, req *mcp.CallToolRequest, in updateIn) (*mcp.CallToolResult, artifacts.Info, error) {
-			info, err := svc.UpdateAs(ctx, actorFrom(ctx, req), true, in.Slug, artifacts.UpdateInput{
-				HTML: in.HTML, Title: in.Title, Public: in.Public, Password: in.Password, ExpiresInDays: in.ExpiresInDays, ShareHistory: in.ShareHistory,
-			})
-			return nil, info, notFound(err, in.Slug)
+			if err := ops.Allow(limitKey(req)); err != nil {
+				return nil, artifacts.Info{}, err
+			}
+			info, err := ops.Update(ctx, actorFrom(ctx, req), in)
+			return nil, info, err
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "get_artifact", Description: "Read one of your artifacts' metadata and HTML (current or a given version)."},
 		func(ctx context.Context, req *mcp.CallToolRequest, in getIn) (*mcp.CallToolResult, getOut, error) {
-			actor := actorFrom(ctx, req)
-			a, err := svc.Store.Get(ctx, in.Slug)
-			if err != nil || !actor.CanReadContent(a) {
-				return nil, getOut{}, notFound(store.ErrNotFound, in.Slug)
-			}
-			html, n, err := svc.Store.HTML(ctx, in.Slug, in.Version)
-			if err != nil {
-				return nil, getOut{}, notFound(err, in.Slug)
-			}
-			return nil, getOut{Info: svc.InfoOf(a), ShownVersion: n, HTML: string(html)}, nil
+			out, err := ops.Get(ctx, actorFrom(ctx, req), in)
+			return nil, out, err
 		})
 	listDesc := "List your artifacts, newest first, optionally filtered by title or slug."
 	if !member {
@@ -162,54 +176,38 @@ func NewServer(svc *artifacts.Service, acc *members.Accounts, member bool) *mcp.
 	}
 	mcp.AddTool(s, &mcp.Tool{Name: "list_artifacts", Description: listDesc},
 		func(ctx context.Context, req *mcp.CallToolRequest, in listIn) (*mcp.CallToolResult, listOut, error) {
-			actor := actorFrom(ctx, req)
-			owner := store.AllOwners
-			if !actor.IsOperator() {
-				owner = actor.UserID
-			}
-			list, err := svc.Store.List(ctx, in.Query, owner)
-			if err != nil {
-				return nil, listOut{}, err
-			}
-			out := listOut{Artifacts: make([]artifacts.Info, 0, len(list))}
-			for _, a := range list {
-				out.Artifacts = append(out.Artifacts, svc.InfoOf(a))
-			}
-			return nil, out, nil
+			out, err := ops.List(ctx, actorFrom(ctx, req), in.Query)
+			return nil, out, err
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "delete_artifact", Description: "Delete one of your artifacts and all its versions permanently."},
 		func(ctx context.Context, req *mcp.CallToolRequest, in slugIn) (*mcp.CallToolResult, deleteOut, error) {
-			if err := svc.DeleteAs(ctx, actorFrom(ctx, req), false, in.Slug); err != nil {
-				return nil, deleteOut{}, notFound(err, in.Slug)
+			if err := ops.Allow(limitKey(req)); err != nil {
+				return nil, deleteOut{}, err
 			}
-			return nil, deleteOut{Deleted: true}, nil
+			out, err := ops.Delete(ctx, actorFrom(ctx, req), in.Slug)
+			return nil, out, err
 		})
 	if acc.Enabled() {
 		mcp.AddTool(s, &mcp.Tool{Name: "share_artifact", Description: "Share one of your private artifacts with an email address. They get one email and sign in with that address to view it."},
 			func(ctx context.Context, req *mcp.CallToolRequest, in shareIn) (*mcp.CallToolResult, shareOut, error) {
-				if err := acc.Share(ctx, actorFrom(ctx, req), in.Slug, in.Email); err != nil {
-					return nil, shareOut{}, notFound(err, in.Slug)
+				if err := ops.Allow(limitKey(req)); err != nil {
+					return nil, shareOut{}, err
 				}
-				return nil, shareOut{Shared: true}, nil
+				out, err := ops.Share(ctx, actorFrom(ctx, req), in.Slug, in.Email)
+				return nil, out, err
 			})
 		mcp.AddTool(s, &mcp.Tool{Name: "unshare_artifact", Description: "Stop sharing one of your artifacts with an email address."},
 			func(ctx context.Context, req *mcp.CallToolRequest, in shareIn) (*mcp.CallToolResult, shareOut, error) {
-				if err := acc.Unshare(ctx, actorFrom(ctx, req), in.Slug, in.Email); err != nil {
-					return nil, shareOut{}, notFound(err, in.Slug)
+				if err := ops.Allow(limitKey(req)); err != nil {
+					return nil, shareOut{}, err
 				}
-				return nil, shareOut{Shared: false}, nil
+				out, err := ops.Unshare(ctx, actorFrom(ctx, req), in.Slug, in.Email)
+				return nil, out, err
 			})
 		mcp.AddTool(s, &mcp.Tool{Name: "list_shares", Description: "List who one of your artifacts is shared with."},
 			func(ctx context.Context, req *mcp.CallToolRequest, in slugIn) (*mcp.CallToolResult, sharesOut, error) {
-				list, err := acc.Shares(ctx, actorFrom(ctx, req), in.Slug)
-				if err != nil {
-					return nil, sharesOut{}, notFound(err, in.Slug)
-				}
-				out := sharesOut{Recipients: []recipient{}}
-				for _, e := range list {
-					out.Recipients = append(out.Recipients, recipient{Email: e.Email, SharedAt: e.CreatedAt.UTC().Format("2006-01-02T15:04:05Z"), Opened: e.Seen})
-				}
-				return nil, out, nil
+				out, err := ops.Shares(ctx, actorFrom(ctx, req), in.Slug)
+				return nil, out, err
 			})
 	}
 	if !member && acc.Enabled() {
@@ -249,17 +247,29 @@ func unauthorized(w http.ResponseWriter) {
 
 // Handler serves the operator MCP, admitting only requests bearing the operator token.
 func Handler(svc *artifacts.Service, acc *members.Accounts, token string, maxBody int64) http.Handler {
-	h := streamable(NewServer(svc, acc, false), maxBody)
-	want := sha256.Sum256([]byte(token))
+	return OperatorOnly(token, streamable(NewServer(svc, acc, false), maxBody))
+}
+
+// OperatorOnly admits only requests bearing the operator token (shared by the MCP and the HTTP API).
+func OperatorOnly(token string, h http.Handler) http.Handler {
+	check := OperatorCheck(token)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		sum := sha256.Sum256([]byte(got))
-		if !ok || subtle.ConstantTimeCompare(sum[:], want[:]) != 1 {
+		if !ok || !check(got) {
 			unauthorized(w)
 			return
 		}
 		h.ServeHTTP(w, r)
 	})
+}
+
+// OperatorCheck returns a constant-time comparison against the operator token.
+func OperatorCheck(token string) func(got string) bool {
+	want := sha256.Sum256([]byte(token))
+	return func(got string) bool {
+		sum := sha256.Sum256([]byte(got))
+		return subtle.ConstantTimeCompare(sum[:], want[:]) == 1
+	}
 }
 
 // MemberHandler serves the member MCP, admitting only live member agent tokens.
@@ -270,7 +280,7 @@ func MemberHandler(svc *artifacts.Service, acc *members.Accounts, maxBody int64)
 		if err != nil {
 			return nil, auth.ErrInvalidToken
 		}
-		return &auth.TokenInfo{UserID: strconv.FormatInt(u.ID, 10), Extra: map[string]any{"actor": members.ActorOf(u)}}, nil
+		return &auth.TokenInfo{UserID: strconv.FormatInt(u.ID, 10), Extra: map[string]any{"actor": members.ActorOf(u), "limit": artifacts.TokenKey(token)}}, nil
 	}
 	return auth.RequireBearerToken(verify, &auth.RequireBearerTokenOptions{AllowMissingExpiration: true})(h)
 }

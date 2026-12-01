@@ -92,7 +92,7 @@ func (s *Store) SharedWith(ctx context.Context, userID int64) ([]Shared, error) 
 		var exp, created, updated, shared int64
 		a := &x.Artifact
 		if err := rows.Scan(&a.Slug, &a.Title, &a.Public, &a.PasswordHash, &a.SessionEpoch, &exp, &a.CurrentVer, &a.SizeBytes, &created, &updated,
-			&a.OwnerID, &a.OwnerHandle, &a.OwnerActive, &a.OperatorLocked, &a.ShareHistory, &x.SenderID, &shared, &x.Seen); err != nil {
+			&a.OwnerID, &a.OwnerHandle, &a.OwnerActive, &a.OperatorLocked, &a.ShareHistory, &a.Description, &x.SenderID, &shared, &x.Seen); err != nil {
 			return nil, err
 		}
 		if exp != 0 {
