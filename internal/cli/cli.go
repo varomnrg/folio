@@ -50,6 +50,7 @@ commands:
   update SLUG [FILE|-] [--title t] [--public=bool] [--password p] [--expires 7d] [--description d]
   list [QUERY]
   get SLUG [--html] [--version n]
+  stats SLUG
   delete SLUG [--yes]
   share SLUG EMAIL
   unshare SLUG EMAIL
@@ -100,7 +101,7 @@ func (c *client) run(args []string) error {
 		fs.IntVar(&f.version, "version", 0, "version number")
 	case "delete":
 		fs.BoolVar(&f.yes, "yes", false, "do not ask")
-	case "list", "share", "unshare", "shares":
+	case "list", "share", "unshare", "shares", "stats":
 	default:
 		return fmt.Errorf("unknown command %q\n%s", cmd, usage)
 	}
@@ -237,6 +238,42 @@ func (c *client) run(args []string) error {
 			delete(out, "html")
 		}
 		return c.show(out, func() string { return describe(out) })
+	case "stats":
+		if len(pos) != 1 {
+			return errors.New("usage: folio stats SLUG")
+		}
+		var out struct {
+			Days []struct {
+				Day      string `json:"day"`
+				Views    int    `json:"views"`
+				Visitors int    `json:"visitors"`
+				Phone    int    `json:"phone"`
+				Desktop  int    `json:"desktop"`
+			} `json:"days"`
+			Referrers []struct {
+				Domain string `json:"domain"`
+				Views  int    `json:"views"`
+			} `json:"referrers"`
+		}
+		var raw map[string]any
+		if err := api("GET", "/api/v1/artifacts/"+url.PathEscape(pos[0])+"/stats", nil, &raw); err != nil {
+			return err
+		}
+		b, _ := json.Marshal(raw)
+		_ = json.Unmarshal(b, &out)
+		return c.show(raw, func() string {
+			var sb strings.Builder
+			fmt.Fprintf(&sb, "7 days: %v views, %v visitors\n30 days: %v views, %v visitors\n", raw["views_7d"], raw["visitors_7d"], raw["views_30d"], raw["visitors_30d"])
+			for _, d := range out.Days {
+				if d.Views > 0 {
+					fmt.Fprintf(&sb, "%s\t%d views\t%d visitors\n", d.Day, d.Views, d.Visitors)
+				}
+			}
+			for _, r := range out.Referrers {
+				fmt.Fprintf(&sb, "from %s\t%d\n", r.Domain, r.Views)
+			}
+			return strings.TrimRight(sb.String(), "\n")
+		})
 	case "delete":
 		if len(pos) != 1 {
 			return errors.New("usage: folio delete SLUG [--yes]")

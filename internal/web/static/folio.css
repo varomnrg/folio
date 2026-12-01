@@ -290,3 +290,30 @@
   .i-info { --i: url("vendor/icons/info.svg"); }
   .i-plus { --i: url("vendor/icons/plus.svg"); }
 }
+
+/* Analytics: view chart. Bar heights are one of 21 classes (no inline styles). */
+@layer folio {
+  .chart { display: flex; align-items: flex-end; gap: 2px; height: 6rem; margin: var(--s3) 0 var(--s1); }
+  .chart .bar { flex: 1; min-width: 2px; background: var(--muted); border-radius: 1px 1px 0 0; height: 2px; opacity: 0.35; }
+  .chart-axis { display: flex; justify-content: space-between; margin-bottom: var(--s3); }
+  .chart .bar.h1 { height: 5%; opacity: 1; background: var(--accent, var(--muted)); }
+  .chart .bar.h2 { height: 10%; opacity: 1; background: var(--accent, var(--muted)); }
+  .chart .bar.h3 { height: 15%; opacity: 1; background: var(--accent, var(--muted)); }
+  .chart .bar.h4 { height: 20%; opacity: 1; background: var(--accent, var(--muted)); }
+  .chart .bar.h5 { height: 25%; opacity: 1; background: var(--accent, var(--muted)); }
+  .chart .bar.h6 { height: 30%; opacity: 1; background: var(--accent, var(--muted)); }
+  .chart .bar.h7 { height: 35%; opacity: 1; background: var(--accent, var(--muted)); }
+  .chart .bar.h8 { height: 40%; opacity: 1; background: var(--accent, var(--muted)); }
+  .chart .bar.h9 { height: 45%; opacity: 1; background: var(--accent, var(--muted)); }
+  .chart .bar.h10 { height: 50%; opacity: 1; background: var(--accent, var(--muted)); }
+  .chart .bar.h11 { height: 55%; opacity: 1; background: var(--accent, var(--muted)); }
+  .chart .bar.h12 { height: 60%; opacity: 1; background: var(--accent, var(--muted)); }
+  .chart .bar.h13 { height: 65%; opacity: 1; background: var(--accent, var(--muted)); }
+  .chart .bar.h14 { height: 70%; opacity: 1; background: var(--accent, var(--muted)); }
+  .chart .bar.h15 { height: 75%; opacity: 1; background: var(--accent, var(--muted)); }
+  .chart .bar.h16 { height: 80%; opacity: 1; background: var(--accent, var(--muted)); }
+  .chart .bar.h17 { height: 85%; opacity: 1; background: var(--accent, var(--muted)); }
+  .chart .bar.h18 { height: 90%; opacity: 1; background: var(--accent, var(--muted)); }
+  .chart .bar.h19 { height: 95%; opacity: 1; background: var(--accent, var(--muted)); }
+  .chart .bar.h20 { height: 100%; opacity: 1; background: var(--accent, var(--muted)); }
+}

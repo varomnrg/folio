@@ -18,6 +18,7 @@ import (
 	"github.com/varomnrg/folio/internal/mail"
 	"github.com/varomnrg/folio/internal/mcpserver"
 	"github.com/varomnrg/folio/internal/members"
+	"github.com/varomnrg/folio/internal/stats"
 	"github.com/varomnrg/folio/internal/store"
 	"github.com/varomnrg/folio/internal/web"
 )
@@ -104,6 +105,23 @@ func run(log *slog.Logger) error {
 	}
 
 	go sweep(ctx, st, log)
+	counter := stats.For(st)
+	flushed := make(chan struct{})
+	go func() {
+		defer close(flushed)
+		t := time.NewTicker(time.Minute)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if err := counter.Flush(context.Background()); err != nil {
+					log.Error("view count flush", "err", err)
+				}
+			}
+		}
+	}()
 
 	select {
 	case <-ctx.Done():
@@ -113,6 +131,11 @@ func run(log *slog.Logger) error {
 	defer cancel()
 	for _, s := range servers {
 		_ = s.Shutdown(shutdown)
+	}
+	stop()
+	<-flushed
+	if ferr := counter.Flush(shutdown); ferr != nil {
+		log.Error("view count flush", "err", ferr)
 	}
 	return err
 }

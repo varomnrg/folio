@@ -17,6 +17,7 @@ import (
 	"github.com/varomnrg/folio/internal/artifacts"
 	"github.com/varomnrg/folio/internal/members"
 	"github.com/varomnrg/folio/internal/password"
+	"github.com/varomnrg/folio/internal/stats"
 	"github.com/varomnrg/folio/internal/store"
 )
 
@@ -108,6 +109,7 @@ func (a *App) common(mux *http.ServeMux) {
 func (a *App) PublicHandler(baseURL string) http.Handler {
 	s := surface{public: true, ipHeader: a.PublicIPHeader, secure: strings.HasPrefix(baseURL, "https://")}
 	a.publicSecure = s.secure
+	stats.For(a.Svc.Store).OwnSite(baseURL)
 	mux := http.NewServeMux()
 	a.common(mux)
 	mux.HandleFunc("GET /a/{slug}/{$}", func(w http.ResponseWriter, r *http.Request) { a.view(w, r, s, 0, false) })
@@ -129,6 +131,7 @@ func (a *App) PublicHandler(baseURL string) http.Handler {
 // PrivateHandler serves the operator surface.
 func (a *App) PrivateHandler(baseURL string) http.Handler {
 	s := surface{public: false, secure: strings.HasPrefix(baseURL, "https://")}
+	stats.For(a.Svc.Store).OwnSite(baseURL)
 	mux := http.NewServeMux()
 	a.common(mux)
 	mux.HandleFunc("GET /a/{slug}/{$}", func(w http.ResponseWriter, r *http.Request) { a.view(w, r, s, 0, false) })
@@ -302,6 +305,9 @@ func (a *App) view(w http.ResponseWriter, r *http.Request, s surface, n int, raw
 		h.Set("Cache-Control", "private, no-store")
 		w.Write(html)
 		return
+	}
+	if !(art.OwnerID == 0 && !s.public) && !(s.public && art.OwnerID != 0 && a.sessionUser(r).ID == art.OwnerID) {
+		stats.For(a.Svc.Store).Record(art.Slug, clientIP(r, s.ipHeader), r.UserAgent(), r.Referer())
 	}
 	data := map[string]any{
 		"Title": art.Title, "Heading": art.Title, "Slug": art.Slug, "Version": shown, "Current": art.CurrentVer,

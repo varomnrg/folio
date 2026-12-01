@@ -138,10 +138,12 @@ func limitKey(req *mcp.CallToolRequest) string {
 // NewServer builds the MCP server. member selects the member tool set.
 func NewServer(svc *artifacts.Service, acc *members.Accounts, member bool) *mcp.Server {
 	instructions := "folio hosts single-file HTML artifacts and returns links. Artifacts are private by default " +
-		"(reachable only on the operator's network). Set public only when the user asks to share an artifact publicly."
+		"(reachable only on the operator's network). Set public only when the user asks to share an artifact publicly. " +
+		"get_artifact_stats shows how often an artifact was viewed."
 	if member {
 		instructions = "folio hosts single-file HTML artifacts and returns links. Artifacts you publish are private to " +
-			"your account; only you can make one public, on your folio dashboard. You can share a private artifact with an email address."
+			"your account; only you can make one public, on your folio dashboard. You can share a private artifact with an email address. " +
+			"get_artifact_stats shows how often one of your artifacts was viewed."
 	}
 	s := mcp.NewServer(&mcp.Implementation{Name: "folio", Version: Version}, &mcp.ServerOptions{Instructions: instructions})
 	publicDesc := "Publish a new self-contained HTML artifact and get its link. Private unless public is true; make it public only when the user asks to share it."
@@ -185,6 +187,11 @@ func NewServer(svc *artifacts.Service, acc *members.Accounts, member bool) *mcp.
 				return nil, deleteOut{}, err
 			}
 			out, err := ops.Delete(ctx, actorFrom(ctx, req), in.Slug)
+			return nil, out, err
+		})
+	mcp.AddTool(s, &mcp.Tool{Name: "get_artifact_stats", Description: "View counts for an artifact over the last 30 days: daily views and approximate unique visitors, referring domains, phone/desktop split. Counts only; owners see their own, the operator also sees members'."},
+		func(ctx context.Context, req *mcp.CallToolRequest, in slugIn) (*mcp.CallToolResult, StatsOut, error) {
+			out, err := ops.Stats(ctx, actorFrom(ctx, req), in.Slug)
 			return nil, out, err
 		})
 	if acc.Enabled() {

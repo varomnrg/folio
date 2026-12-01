@@ -73,12 +73,14 @@ func (d *dashboard) index(w http.ResponseWriter, r *http.Request) {
 		Ago      string
 		Readable bool // the operator may open it (own, or a member's public one)
 		Disabled bool // owner disabled
+		Views    int  // last 30 days
 	}
+	views := d.app.viewTotals(r)
 	rows := make([]row, 0, len(list))
 	public, expiring := 0, 0
 	for _, a := range list {
 		rows = append(rows, row{Info: d.app.Svc.InfoOf(a), Ago: ago(now, a.UpdatedAt),
-			Readable: artifacts.Operator.CanReadContent(a), Disabled: !a.OwnerActive})
+			Readable: artifacts.Operator.CanReadContent(a), Disabled: !a.OwnerActive, Views: views[a.Slug]})
 		if a.Public {
 			public++
 		}
@@ -120,6 +122,7 @@ func (d *dashboard) detail(w http.ResponseWriter, r *http.Request) {
 		"VersionCount": len(versions),
 	}
 	d.shell(r, "artifacts", data)
+	d.app.addStats(r, art.Slug, data)
 	if art.OwnerID != 0 {
 		// D29: a member's artifact shows metadata only; versions are listed only if it is public.
 		if !artifacts.Operator.CanReadContent(art) {

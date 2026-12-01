@@ -63,6 +63,7 @@ func routes(svc *artifacts.Service, acc *members.Accounts, maxBody int64, auth a
 	mux.HandleFunc("GET /api/v1/artifacts", h.wrap(false, h.list))
 	mux.HandleFunc("POST /api/v1/artifacts", h.wrap(true, h.publish))
 	mux.HandleFunc("GET /api/v1/artifacts/{slug}", h.wrap(false, h.get))
+	mux.HandleFunc("GET /api/v1/artifacts/{slug}/stats", h.wrap(false, h.stats))
 	mux.HandleFunc("PATCH /api/v1/artifacts/{slug}", h.wrap(true, h.update))
 	mux.HandleFunc("DELETE /api/v1/artifacts/{slug}", h.wrap(true, h.delete))
 	if acc.Enabled() {
@@ -220,4 +221,9 @@ func respond(w http.ResponseWriter, status int, v any, err error) {
 		return
 	}
 	reply(w, status, v)
+}
+
+func (h *handler) stats(w http.ResponseWriter, r *http.Request, actor artifacts.Actor, _ string) {
+	out, err := h.ops.Stats(r.Context(), actor, r.PathValue("slug"))
+	respond(w, http.StatusOK, out, err)
 }
