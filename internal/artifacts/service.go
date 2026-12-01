@@ -23,6 +23,7 @@ type Service struct {
 	PublicBase  string // empty when no public listener
 	MaxBytes    int64
 	Now         func() time.Time
+	WriteLimits *Limiter // shared by the API and MCP; nil means unlimited
 }
 
 // Info is an artifact's metadata as returned to agents and the dashboard.
@@ -41,6 +42,7 @@ type Info struct {
 	Owner        string `json:"owner,omitempty"` // member handle; empty for the operator
 	Locked       bool   `json:"locked_private,omitempty"`
 	ShareHistory bool   `json:"share_history,omitempty"`
+	Description  string `json:"description,omitempty"`
 }
 
 // InfoOf converts store metadata to Info.
@@ -52,6 +54,7 @@ func (s *Service) InfoOf(a store.Artifact) Info {
 		UpdatedAt: a.UpdatedAt.UTC().Format(time.RFC3339),
 		Expired:   a.Expired(s.Now()),
 		Owner:     a.OwnerHandle, Locked: a.OperatorLocked, ShareHistory: a.ShareHistory,
+		Description: a.Description,
 	}
 	if a.Public && s.PublicBase != "" {
 		i.PublicURL = s.PublicBase + "/a/" + a.Slug + "/"
@@ -96,6 +99,16 @@ func checkTitle(t string) (string, error) {
 	return t, nil
 }
 
+const maxDescription = 300
+
+func checkDescription(d string) (string, error) {
+	d = strings.TrimSpace(d)
+	if utf8.RuneCountInString(d) > maxDescription {
+		return "", fmt.Errorf("description must be at most %d characters", maxDescription)
+	}
+	return d, nil
+}
+
 // PublishInput creates an artifact.
 type PublishInput struct {
 	Title         string
@@ -104,6 +117,7 @@ type PublishInput struct {
 	Public        bool
 	Password      string
 	ExpiresInDays int
+	Description   string
 }
 
 // Publish creates a new operator artifact and returns its info.
@@ -123,6 +137,10 @@ func (s *Service) publish(ctx context.Context, in PublishInput, owner, quota int
 	if err != nil {
 		return Info{}, err
 	}
+	desc, err := checkDescription(in.Description)
+	if err != nil {
+		return Info{}, err
+	}
 	var hash string
 	if in.Password != "" {
 		if hash, err = password.Hash(in.Password); err != nil {
@@ -131,7 +149,7 @@ func (s *Service) publish(ctx context.Context, in PublishInput, owner, quota int
 	}
 	a, err := s.Store.Create(ctx, store.CreateInput{
 		Title: title, HTML: []byte(in.HTML), Slug: in.Slug, Public: in.Public,
-		PasswordHash: hash, ExpiresAt: exp, OwnerID: owner, QuotaBytes: quota,
+		PasswordHash: hash, ExpiresAt: exp, OwnerID: owner, QuotaBytes: quota, Description: desc,
 	})
 	if err != nil {
 		return Info{}, err
@@ -147,6 +165,7 @@ type UpdateInput struct {
 	Password      *string // "" clears
 	ExpiresInDays *int    // 0 clears
 	ShareHistory  *bool
+	Description   *string // "" clears
 	quota         int64
 }
 
@@ -168,6 +187,13 @@ func (s *Service) Update(ctx context.Context, slug string, in UpdateInput) (Info
 	}
 	u.Public = in.Public
 	u.ShareHistory = in.ShareHistory
+	if in.Description != nil {
+		d, err := checkDescription(*in.Description)
+		if err != nil {
+			return Info{}, err
+		}
+		u.Description = &d
+	}
 	u.QuotaBytes = in.quota
 	if in.Password != nil {
 		hash := ""
