@@ -8,7 +8,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"html"
 	"log/slog"
 	"regexp"
 	"strings"
@@ -89,6 +88,9 @@ func (a *Accounts) operatorName() string {
 	return "The operator"
 }
 
+// OperatorLabel is the name shown for the operator ("Shared by <name>").
+func (a *Accounts) OperatorLabel() string { return a.operatorName() }
+
 // send delivers m if the limits allow it. Refusals and failures are logged without addresses.
 func (a *Accounts) send(ctx context.Context, kind string, m mail.Message, checks ...mail.Check) bool {
 	ok, err := a.Limiter.Allow(ctx, kind, checks...)
@@ -167,14 +169,14 @@ func (a *Accounts) sendInvite(ctx context.Context, u store.User, send bool) (str
 		return link, false, nil
 	}
 	name := a.operatorName()
-	text := fmt.Sprintf("%s invited you to folio, where you and your AI agents can publish HTML pages and share them.\n\n"+
-		"Accept the invite (the link works once, for 7 days):\n%s\n\nYour handle is %q.\n\n%s\n\nIf you did not expect this, ignore this email.\n",
-		name, link, u.Handle, Disclosure)
-	sent := a.send(ctx, "invite", mail.Message{
-		To: u.Email, Subject: name + " invited you to folio", Text: text,
-		HTML: htmlBody(name+" invited you to folio, where you and your AI agents can publish HTML pages and share them.",
-			link, "Accept invite", "The link works once, for 7 days. Your handle is "+u.Handle+".", Disclosure),
-	})
+	e := letter{
+		Heading: name + " invited you to folio",
+		Lead:    "Publish HTML pages from your AI agents and share them with others. You'll appear as " + u.Handle + ".",
+		Link:    link, Button: "Accept invite",
+		After: "The link works once, for 7 days. Not expecting this? Ignore this email.",
+		Foot:  Disclosure,
+	}
+	sent := a.send(ctx, "invite", mail.Message{To: u.Email, Subject: e.Heading, Text: e.Text(), HTML: e.HTML()})
 	return link, sent, nil
 }
 
@@ -229,7 +231,23 @@ func (a *Accounts) AcceptInvite(ctx context.Context, secret string) (store.User,
 
 // RequestLogin emails a sign-in link when the address may sign in and the limits allow. The caller
 // always shows the same answer.
-func (a *Accounts) RequestLogin(ctx context.Context, email, ip string) {
+// SafeNext returns p if it is an artifact path folio may redirect to after sign-in ("/a/<slug>/"),
+// else "". Nothing else is accepted, so a crafted link cannot send anyone to another site.
+func SafeNext(p string) string {
+	slug, ok := strings.CutPrefix(p, "/a/")
+	if !ok {
+		return ""
+	}
+	slug, ok = strings.CutSuffix(slug, "/")
+	if !ok || !store.ValidSlug(slug) {
+		return ""
+	}
+	return p
+}
+
+// RequestLogin emails a sign-in link if the address can sign in. next, if a SafeNext path, is where
+// the link returns to.
+func (a *Accounts) RequestLogin(ctx context.Context, email, ip, next string) {
 	if !a.Enabled() {
 		return
 	}
@@ -256,25 +274,28 @@ func (a *Accounts) RequestLogin(ctx context.Context, email, ip string) {
 		return
 	}
 	secret := Secret()
-	if err := a.Store.AddAuthToken(ctx, secret, u.ID, "login", "", LoginTTL, false); err != nil {
+	if err := a.Store.AddAuthToken(ctx, secret, u.ID, "login", SafeNext(next), LoginTTL, false); err != nil {
 		a.Log.Error("login token", "err", err)
 		return
 	}
 	link := a.PublicBase + "/auth/" + secret
-	a.send(ctx, "login", mail.Message{
-		To: u.Email, Subject: "Sign in to folio",
-		Text: "Sign in to folio (the link works once, for 15 minutes):\n" + link + "\n\nIf you did not ask for this, ignore this email.\n",
-		HTML: htmlBody("Sign in to folio.", link, "Sign in", "The link works once, for 15 minutes. If you did not ask for this, ignore this email."),
-	}, mail.Check{Key: "h:" + u.Email, Max: l.LoginPerAddrHour, Window: time.Hour}, mail.Check{Key: "d:" + u.Email, Max: l.LoginPerAddrDay, Window: 24 * time.Hour})
+	e := letter{
+		Heading: "Sign in to folio", Lead: "This link works once, for 15 minutes.",
+		Link: link, Button: "Sign in",
+		After: "Didn't ask for this? Ignore this email; nothing happens.",
+		Foot:  "Sent because someone entered this address on folio.",
+	}
+	a.send(ctx, "login", mail.Message{To: u.Email, Subject: e.Heading, Text: e.Text(), HTML: e.HTML()}, mail.Check{Key: "h:" + u.Email, Max: l.LoginPerAddrHour, Window: time.Hour}, mail.Check{Key: "d:" + u.Email, Max: l.LoginPerAddrDay, Window: 24 * time.Hour})
 }
 
-// ConsumeLogin turns a sign-in link into a session.
-func (a *Accounts) ConsumeLogin(ctx context.Context, secret string) (store.User, string, error) {
-	id, _, err := a.Store.ConsumeAuthToken(ctx, secret, "login")
+// ConsumeLogin turns a sign-in link into a session and returns where it should land ("" for home).
+func (a *Accounts) ConsumeLogin(ctx context.Context, secret string) (store.User, string, string, error) {
+	id, next, err := a.Store.ConsumeAuthToken(ctx, secret, "login")
 	if err != nil {
-		return store.User{}, "", err
+		return store.User{}, "", "", err
 	}
-	return a.startSession(ctx, id)
+	u, session, err := a.startSession(ctx, id)
+	return u, session, SafeNext(next), err
 }
 
 func (a *Accounts) startSession(ctx context.Context, id int64) (store.User, string, error) {
@@ -368,18 +389,4 @@ func (a *Accounts) TokenUser(ctx context.Context, secret string) (store.User, er
 // ActorOf returns the artifacts actor for a member.
 func ActorOf(u store.User) artifacts.Actor {
 	return artifacts.Actor{UserID: u.ID, Handle: u.Handle, Quota: u.QuotaBytes}
-}
-
-func htmlBody(lead, link, button, note string, extra ...string) string {
-	var b strings.Builder
-	b.WriteString(`<div style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;line-height:1.5;color:#111;max-width:560px">`)
-	b.WriteString("<p>" + html.EscapeString(lead) + "</p>")
-	b.WriteString(`<p><a href="` + html.EscapeString(link) + `" style="display:inline-block;padding:8px 14px;border-radius:8px;background:#111;color:#fafaf7;text-decoration:none">` +
-		html.EscapeString(button) + "</a></p>")
-	b.WriteString(`<p style="color:#6f6f6a">` + html.EscapeString(note) + "</p>")
-	for _, e := range extra {
-		b.WriteString(`<p style="color:#6f6f6a;font-size:12px">` + html.EscapeString(e) + "</p>")
-	}
-	b.WriteString("</div>")
-	return b.String()
 }

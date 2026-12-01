@@ -1,0 +1,13 @@
+{{template "head" .}}
+<body>
+{{template "opbar" .}}
+<main class="page">
+<div class="title-row"><h1>Connect your agent</h1></div>
+<div class="card w-read">
+{{template "guide" .Guide}}
+<p class="muted small mt4">Your operator token is the one folio was started with (<code>FOLIO_OPERATOR_TOKEN</code>). It works only on this private site.</p>
+</div>
+</main>
+{{template "toasts"}}
+</body>
+</html>

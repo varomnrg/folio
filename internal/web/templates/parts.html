@@ -1,19 +1,49 @@
 {{define "sharing"}}{{$share := printf "/api/shares/%s" .A.Slug}}{{$art := printf "/api/artifacts/%s" .A.Slug}}{{if .User}}{{$share = printf "/me/a/%s" .A.Slug}}{{$art = $share}}{{end}}
 {{if .A.Public}}<p class="muted">Public artifacts already have a link anyone can open. Make it private to share it with specific people.</p>
 {{else}}
-<form class="row" method="post" action="{{$share}}">
-<input type="email" name="email" required placeholder="name@example.com" aria-label="Email to share with" autocomplete="off">
-<button name="action" value="share">Share</button>
+<form class="inline w-form" method="post" action="{{$share}}">
+<div class="field"><label for="share-email">Share with</label><input id="share-email" type="email" name="email" required placeholder="name@example.com" autocomplete="off"></div>
+<button class="primary" name="action" value="share">Share</button>
 </form>
-<p class="muted">They get one email and sign in with that address to view it, without the password.</p>
+<p class="hint mt2">They get one email and sign in with that address to view it, without the password.</p>
 {{end}}
-{{if .Shares}}<table class="versions">
-<thead><tr><th>Shared with</th><th>Since</th><th>Opened</th><th><span class="sr-only">Actions</span></th></tr></thead>
-<tbody>{{range .Shares}}<tr><td>{{.Email}}</td><td class="muted">{{date .CreatedAt}}</td><td>{{if .Seen}}yes{{else}}<span class="muted">not yet</span>{{end}}</td>
-<td><form method="post" action="{{$share}}"><input type="hidden" name="email" value="{{.Email}}"><button class="ghost" name="action" value="unshare">Revoke</button></form></td></tr>{{end}}</tbody>
-</table>{{end}}
-<form class="row" method="post" action="{{$art}}">
-{{if .A.ShareHistory}}<span>People it's shared with can also open earlier versions.</span><button name="action" value="history-off">Show them only the latest</button>
-{{else}}<span class="muted">People it's shared with see only the latest version.</span><button name="action" value="history-on">Let them see earlier versions</button>{{end}}
+{{if .Shares}}<div class="rows section mt5">
+{{range .Shares}}<div class="row"><div class="grow"><span class="t">{{.Email}}</span><div class="m">shared {{date .CreatedAt}} · {{if .Seen}}opened{{else}}not opened yet{{end}}</div></div>
+<div class="side"><form method="post" action="{{$share}}"><input type="hidden" name="email" value="{{.Email}}"><button class="ghost sm danger" name="action" value="unshare">Revoke</button></form></div></div>{{end}}
+</div>{{end}}
+<form class="visibility section mt5" method="post" action="{{$art}}">
+{{if .A.ShareHistory}}<span class="small">People it's shared with can also open earlier versions.</span><button class="sm" name="action" value="history-off">Show only the latest</button>
+{{else}}<span class="small muted">People it's shared with see only the latest version.</span><button class="sm" name="action" value="history-on">Let them see earlier versions</button>{{end}}
 </form>
 {{end}}
+
+{{/* Version list. Input: .A, .Versions. */}}
+{{define "versions"}}<div class="rows">
+{{range .Versions}}<div class="row"><div class="grow"><a class="t" href="/a/{{$.A.Slug}}/{{if ne .N $.A.Version}}v/{{.N}}/{{end}}">v{{.N}}</a><div class="m">{{date .CreatedAt}} · {{size .SizeBytes}}</div></div>{{if eq .N $.A.Version}}<span class="badge">current</span>{{end}}</div>{{end}}
+</div>{{end}}
+
+{{/* Danger zone with the confirm dialog and a no-JavaScript confirm page.
+     Input: .A, .ConfirmDelete, .Count (versions), .Action (form URL), .Back (detail URL). */}}
+{{define "deletezone"}}<section class="danger-zone">
+<h2>Delete artifact</h2>
+<p>Removes all {{.Count}} version{{if ne .Count 1}}s{{end}}. Links stop working immediately. This can't be undone.</p>
+<form id="delete-form" method="post" action="{{.Action}}"><input type="hidden" name="action" value="delete"></form>
+{{if .ConfirmDelete}}
+<div class="card tight"><p class="mb3"><b>Delete “{{.A.Title}}” and all {{.Count}} version{{if ne .Count 1}}s{{end}}?</b></p>
+<div class="actions-row"><a class="button ghost" href="{{.Back}}">Cancel</a><button class="danger solid" form="delete-form">{{template "icon" "trash-2"}}Delete artifact</button></div></div>
+{{else}}
+<a class="button danger no-js" href="{{.Back}}?confirm=delete">{{template "icon" "trash-2"}}Delete…</a>
+<ui-alert-dialog class="js-only" data-confirm-form="delete-form">
+<ui-alert-dialog-trigger><button type="button" class="danger">{{template "icon" "trash-2"}}Delete…</button></ui-alert-dialog-trigger>
+<ui-alert-dialog-backdrop hidden></ui-alert-dialog-backdrop>
+<ui-alert-dialog-content hidden>
+<ui-alert-dialog-title>Delete “{{.A.Title}}”?</ui-alert-dialog-title>
+<ui-alert-dialog-description>All {{.Count}} version{{if ne .Count 1}}s{{end}} and its links stop working. This can't be undone.</ui-alert-dialog-description>
+<div class="dialog-actions">
+<ui-alert-dialog-close><button type="button" class="ghost">Cancel</button></ui-alert-dialog-close>
+<ui-alert-dialog-close value="confirm"><button type="button" class="danger solid">Delete artifact</button></ui-alert-dialog-close>
+</div>
+</ui-alert-dialog-content>
+</ui-alert-dialog>
+{{end}}
+</section>{{end}}

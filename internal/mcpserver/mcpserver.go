@@ -213,7 +213,7 @@ func NewServer(svc *artifacts.Service, acc *members.Accounts, member bool) *mcp.
 			})
 	}
 	if !member && acc.Enabled() {
-		mcp.AddTool(s, &mcp.Tool{Name: "list_members", Description: "List invited members (friends) with status and storage use. Changes are made on the dashboard."},
+		mcp.AddTool(s, &mcp.Tool{Name: "list_members", Description: "List invited users with status and storage use. Changes are made on the dashboard."},
 			func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, membersOut, error) {
 				list, err := svc.Store.Members(ctx)
 				if err != nil {

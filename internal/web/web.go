@@ -39,6 +39,15 @@ var templates = template.Must(template.New("").Funcs(template.FuncMap{
 		}
 		return m
 	},
+	// initial is the avatar letter: the handle's first letter, else the email's.
+	"initial": func(u store.User) string {
+		for _, s := range []string{u.Handle, u.Email} {
+			for _, r := range s {
+				return strings.ToUpper(string(r))
+			}
+		}
+		return "?"
+	},
 	"pct": func(used, quota int64) int64 {
 		if quota <= 0 {
 			return 0
@@ -126,10 +135,14 @@ func (a *App) PrivateHandler(baseURL string) http.Handler {
 	d := &dashboard{app: a, origin: baseURL}
 	mux.HandleFunc("GET /{$}", d.index)
 	mux.HandleFunc("GET /manage/{slug}", d.detail)
+	mux.HandleFunc("GET /connect", d.connect)
 	mux.HandleFunc("POST /api/artifacts/{slug}", d.sameOrigin(d.action))
 	if a.membersOn() {
-		mux.HandleFunc("GET /friends", d.friends)
-		mux.HandleFunc("POST /api/friends", d.sameOrigin(d.friendAction))
+		mux.HandleFunc("GET /users", d.users)
+		mux.HandleFunc("GET /friends", func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "/users", http.StatusMovedPermanently)
+		})
+		mux.HandleFunc("POST /api/users", d.sameOrigin(d.userAction))
 		mux.HandleFunc("POST /api/shares/{slug}", d.sameOrigin(d.shareAction))
 	}
 	if a.MCP != nil {
@@ -217,7 +230,7 @@ func (a *App) loadAccess(w http.ResponseWriter, r *http.Request, s surface) (sto
 	}
 	acc := a.accessFor(r, s, art)
 	if !acc.ok {
-		a.notFoundFor(w, s)
+		a.notFoundAt(w, r, s)
 		return art, acc, false
 	}
 	return art, acc, true
@@ -231,12 +244,12 @@ func (a *App) loadRaw(w http.ResponseWriter, r *http.Request, s surface) (store.
 			a.page(w, http.StatusInternalServerError, "message", msg("Something went wrong", "Try again in a moment."))
 			return art, false
 		}
-		a.notFoundFor(w, s)
+		a.notFoundAt(w, r, s)
 		return art, false
 	}
 	if art.Expired(a.now()) {
 		if s.public || art.OwnerID != 0 {
-			a.notFoundFor(w, s)
+			a.notFoundAt(w, r, s)
 		} else {
 			a.page(w, http.StatusGone, "message", msg("Expired", "This artifact has expired and will be deleted soon."))
 		}
@@ -285,6 +298,17 @@ func (a *App) view(w http.ResponseWriter, r *http.Request, s surface, n int, raw
 	data := map[string]any{
 		"Title": art.Title, "Heading": art.Title, "Slug": art.Slug, "Version": shown, "Current": art.CurrentVer,
 		"Sandbox": sandboxFlags, "Private": !s.public, "Owner": art.OwnerHandle, "Updated": art.UpdatedAt,
+	}
+	// Who is credited in the bar: "Shared by" when it reached the viewer through a share, "by" for
+	// another user's page, nothing for your own.
+	switch {
+	case acc.sharedTo != 0:
+		data["SharedBy"] = art.OwnerHandle
+		if art.OwnerID == 0 {
+			data["SharedBy"] = a.Accounts.OperatorLabel()
+		}
+	case art.OwnerID != 0 && !(s.public && a.sessionUser(r).ID == art.OwnerID):
+		data["By"] = art.OwnerHandle
 	}
 	if s.public && acc.versions && acc.ownerOrShare {
 		// Owners (and recipients allowed history) get a script-free version list in the info menu.
@@ -362,6 +386,19 @@ func (a *App) notFoundFor(w http.ResponseWriter, s surface) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	a.page(w, http.StatusNotFound, "message", m)
+}
+
+// notFoundAt is notFoundFor for artifact URLs. On the public site, a signed-out visitor opening
+// /a/<slug>/ gets the "Sign in to open this" gate, which returns to that path after sign-in. The
+// body depends only on the requested path, never on whether the artifact exists or is private.
+func (a *App) notFoundAt(w http.ResponseWriter, r *http.Request, s surface) {
+	slug := r.PathValue("slug")
+	if !s.public || !a.membersOn() || !store.ValidSlug(slug) || r.URL.Path != "/a/"+slug+"/" || a.sessionUser(r).ID != 0 {
+		a.notFoundFor(w, s)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	a.page(w, http.StatusNotFound, "login", map[string]any{"Title": "Sign in to open this", "Gate": true, "Next": r.URL.Path})
 }
 
 func msg(title, text string) map[string]any {

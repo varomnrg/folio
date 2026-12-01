@@ -109,11 +109,15 @@ func (a *App) memberRoutes(mux *http.ServeMux, s surface, origin string) {
 // ---- Sign-in (script-free pages) ----
 
 func (m *member) loginForm(w http.ResponseWriter, r *http.Request) {
+	next := members.SafeNext(r.URL.Query().Get("next"))
 	if u := m.app.sessionUser(r); u.ID != 0 {
-		http.Redirect(w, r, home(u), http.StatusSeeOther)
+		if next == "" {
+			next = home(u)
+		}
+		http.Redirect(w, r, next, http.StatusSeeOther)
 		return
 	}
-	m.app.page(w, http.StatusOK, "login", map[string]any{"Title": "Sign in", "Heading": "Sign in to folio"})
+	m.app.page(w, http.StatusOK, "login", map[string]any{"Title": "Sign in", "Next": next})
 }
 
 func home(u store.User) string {
@@ -125,10 +129,12 @@ func home(u store.User) string {
 
 func (m *member) login(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
-	m.app.Accounts.RequestLogin(r.Context(), r.PostFormValue("email"), clientIP(r, m.s.ipHeader))
+	next := members.SafeNext(r.PostFormValue("next"))
+	email := r.PostFormValue("email")
+	m.app.Accounts.RequestLogin(r.Context(), email, clientIP(r, m.s.ipHeader), next)
 	w.Header().Set("Cache-Control", "no-store")
-	m.app.page(w, http.StatusOK, "message", msg("Check your email",
-		"If this address can sign in, we sent it a link. It works once, for 15 minutes."))
+	// The answer never depends on the address (no enumeration, nothing echoed).
+	m.app.page(w, http.StatusOK, "login", map[string]any{"Title": "Check your email", "Sent": true, "Next": next})
 }
 
 // confirmPage shows a button; opening a link alone never consumes it (mail scanners open links).
@@ -136,16 +142,27 @@ func (m *member) confirmPage(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		purpose := "login"
 		heading, button := "Sign in to folio", "Sign in"
+		text, foot := "You'll stay signed in on this device for 30 days.", "Didn't ask for this? Close the page; nothing happens."
 		if kind == "invite" {
 			purpose = "invite"
-			heading, button = "You're invited to folio", "Accept and sign in"
+			heading, button = m.app.Accounts.OperatorLabel()+" invited you to folio", "Accept and sign in"
+			text = "Publish HTML pages from your AI agents and share them with others."
+			foot = "Not for you? Ignore this page; the invite expires on its own."
 		}
-		if _, _, err := m.app.Svc.Store.PeekAuthToken(r.Context(), r.PathValue("token"), purpose); err != nil {
+		id, _, err := m.app.Svc.Store.PeekAuthToken(r.Context(), r.PathValue("token"), purpose)
+		if err != nil {
 			m.expired(w)
 			return
 		}
+		if u, err := m.app.Svc.Store.UserByID(r.Context(), id); err == nil {
+			if kind == "invite" && u.Handle != "" {
+				text += " You'll appear as " + u.Handle + "."
+			} else if kind != "invite" {
+				heading = "Sign in as " + u.Email + "?"
+			}
+		}
 		w.Header().Set("Cache-Control", "no-store")
-		data := map[string]any{"Title": heading, "Heading": heading, "Button": button, "Action": "/" + kind + "/" + r.PathValue("token")}
+		data := map[string]any{"Title": heading, "Heading": heading, "Text": text, "Foot": foot, "Button": button, "Action": "/" + kind + "/" + r.PathValue("token")}
 		if kind == "invite" {
 			data["Disclosure"] = members.Disclosure
 		}
@@ -163,19 +180,22 @@ func (m *member) expired(w http.ResponseWriter) {
 func (m *member) consume(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var u store.User
-		var secret string
+		var secret, next string
 		var err error
 		if kind == "invite" {
 			u, secret, err = m.app.Accounts.AcceptInvite(r.Context(), r.PathValue("token"))
 		} else {
-			u, secret, err = m.app.Accounts.ConsumeLogin(r.Context(), r.PathValue("token"))
+			u, secret, next, err = m.app.Accounts.ConsumeLogin(r.Context(), r.PathValue("token"))
 		}
 		if err != nil {
 			m.expired(w)
 			return
 		}
 		m.app.setSession(w, m.s, secret)
-		http.Redirect(w, r, home(u), http.StatusSeeOther)
+		if next = members.SafeNext(next); next == "" {
+			next = home(u)
+		}
+		http.Redirect(w, r, next, http.StatusSeeOther)
 	}
 }
 
@@ -212,8 +232,16 @@ func (m *member) stop(w http.ResponseWriter, r *http.Request) {
 
 // ---- Signed-in pages (scripted, like the operator's) ----
 
-func (m *member) pageData(u store.User, title string) map[string]any {
-	return map[string]any{"Title": title, "User": u, "Member": u.Member()}
+func (m *member) pageData(r *http.Request, u store.User, title, tab string) map[string]any {
+	unseen := 0
+	if shared, err := m.app.Svc.Store.SharedWith(r.Context(), u.ID); err == nil {
+		for _, s := range shared {
+			if !s.Seen {
+				unseen++
+			}
+		}
+	}
+	return map[string]any{"Title": title, "User": u, "Member": u.Member(), "Tab": tab, "Unseen": unseen}
 }
 
 func (m *member) fail(w http.ResponseWriter, err error) {
@@ -241,15 +269,8 @@ func (m *member) dashboard(w http.ResponseWriter, r *http.Request, u store.User)
 	for _, a := range list {
 		rows = append(rows, row{Info: m.memberInfo(a), Ago: ago(now, a.UpdatedAt)})
 	}
-	shared, _ := m.app.Svc.Store.SharedWith(r.Context(), u.ID)
-	unseen := 0
-	for _, s := range shared {
-		if !s.Seen {
-			unseen++
-		}
-	}
-	d := m.pageData(u, "Your artifacts")
-	d["Rows"], d["Used"], d["Quota"], d["Unseen"], d["Query"] = rows, used, u.QuotaBytes, unseen, r.URL.Query().Get("q")
+	d := m.pageData(r, u, "Your artifacts", "artifacts")
+	d["Rows"], d["Used"], d["Quota"], d["Query"] = rows, used, u.QuotaBytes, r.URL.Query().Get("q")
 	m.app.privatePage(w, http.StatusOK, "me", d)
 }
 
@@ -292,7 +313,7 @@ func (m *member) detail(w http.ResponseWriter, r *http.Request, u store.User) {
 	}
 	versions, _ := m.app.Svc.Store.Versions(r.Context(), art.Slug)
 	shares, _ := m.app.Svc.Store.SharesOf(r.Context(), art.Slug)
-	d := m.pageData(u, art.Title)
+	d := m.pageData(r, u, art.Title, "artifacts")
 	d["A"], d["Versions"], d["Shares"], d["ConfirmDelete"] = m.memberInfo(art), versions, shares, r.URL.Query().Get("confirm") == "delete"
 	m.app.privatePage(w, http.StatusOK, "me_detail", d)
 }
@@ -378,8 +399,9 @@ func (m *member) renderTokens(w http.ResponseWriter, r *http.Request, u store.Us
 		m.fail(w, err)
 		return
 	}
-	d := m.pageData(u, "Agent tokens")
-	d["Tokens"], d["Now"], d["NewName"], d["NewSecret"], d["MCPURL"], d["Max"] = list, m.app.now(), newName, newSecret, m.origin+"/mcp", store.MaxAPITokens
+	d := m.pageData(r, u, "Agent tokens", "tokens")
+	d["Tokens"], d["Now"], d["NewName"], d["NewSecret"], d["Max"] = list, m.app.now(), newName, newSecret, store.MaxAPITokens
+	d["Guide"] = guideData(m.origin, newSecret, false)
 	m.app.privatePage(w, http.StatusOK, "me_tokens", d)
 }
 
@@ -431,7 +453,7 @@ func (m *member) shared(w http.ResponseWriter, r *http.Request, u store.User) {
 		key := store.SenderKey(s.SenderID)
 		rows = append(rows, sharedRow{Shared: s, From: m.app.Accounts.SenderLabel(r.Context(), key), Ago: ago(m.app.now(), s.SharedAt), Key: key})
 	}
-	d := m.pageData(u, "Shared with me")
+	d := m.pageData(r, u, "Shared with me", "shared")
 	d["Rows"] = rows
 	m.app.privatePage(w, http.StatusOK, "me_shared", d)
 }
@@ -452,7 +474,7 @@ func (m *member) settings(w http.ResponseWriter, r *http.Request, u store.User) 
 		}
 		blocks = append(blocks, block{k, m.app.Accounts.SenderLabel(r.Context(), k)})
 	}
-	d := m.pageData(u, "Settings")
+	d := m.pageData(r, u, "Settings", "settings")
 	d["Blocks"], d["BlockAll"], d["Disclosure"] = blocks, all, members.Disclosure
 	m.app.privatePage(w, http.StatusOK, "me_settings", d)
 }

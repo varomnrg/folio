@@ -1,15 +1,18 @@
 {{template "head" .}}
 <body class="center">
-<main class="card">
-<p class="muted">{{template "icon" "lock"}} Protected</p>
+<main class="solo">
+<span class="brand">folio</span>
+<div class="card">
+<div class="glyph">{{template "icon" "lock"}}</div>
 <h1>{{.Heading}}</h1>
-<p class="muted">Enter the password to open this artifact.</p>
+<p class="lead">This page is protected. Enter the password to open it.</p>
 {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
-<form method="post" action="/a/{{.Slug}}/unlock">
-<input type="password" name="password" aria-label="Password" placeholder="Password" autocomplete="current-password" autofocus required>
-<button class="primary" type="submit">Open</button>
+<form class="form" method="post" action="/a/{{.Slug}}/unlock">
+<div class="field"><label for="pw">Password</label><input id="pw" type="password" name="password" autocomplete="current-password" autofocus required></div>
+<button class="primary block" type="submit">Open</button>
 </form>
-{{if .SignIn}}<p class="muted small">Shared with you? <a href="/login">Sign in</a> to open it without the password.</p>{{end}}
+{{if .SignIn}}<p class="foot">Shared with you? <a href="/login?next=/a/{{.Slug}}/">Sign in</a> to open it without the password.</p>{{end}}
+</div>
 </main>
 </body>
 </html>

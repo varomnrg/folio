@@ -89,24 +89,24 @@ func (a *Accounts) notify(ctx context.Context, actor artifacts.Actor, art store.
 		}
 		return r
 	}, art.Title)
-	var text strings.Builder
-	text.WriteString(sender + " shared \"" + art.Title + "\" with you on folio.\n\n")
-	lead := sender + " shared “" + art.Title + "” with you on folio."
-	link, button := public, "Open"
-	if a.OperatorEmail != "" && r.Email == store.NormalizeEmail(a.OperatorEmail) && a.PrivateBase != "" {
-		private := a.PrivateBase + "/a/" + art.Slug + "/"
-		text.WriteString("Open (no sign-in, on your private network):\n" + private + "\n\nOpen from anywhere (sign in with your email):\n" + public + "\n\n")
-		link = private
-		lead += " Open from anywhere (sign in with your email): " + public
-	} else {
-		text.WriteString("Open it (you will be asked to sign in with this email address):\n" + public + "\n\n")
+	e := letter{
+		Heading: sender + " shared an artifact with you",
+		Lead:    "Sign in with this email address to open it. It will also be under Shared with me.",
+		BoxT:    art.Title, BoxM: "HTML page · shared " + a.Svc.Now().UTC().Format("2 Jan"),
+		Link: public, Button: "Open artifact",
+		Unsubs: []unsub{
+			{"Unsubscribe from " + sender, a.PublicBase + "/stop/" + stopSender},
+			{"from all folio email", a.PublicBase + "/stop/" + stopAll},
+		},
+		Foot: Disclosure,
 	}
-	stop1 := a.PublicBase + "/stop/" + stopSender
-	stop2 := a.PublicBase + "/stop/" + stopAll
-	text.WriteString("Stop emails from " + sender + ": " + stop1 + "\nStop all emails from folio: " + stop2 + "\n\n" + Disclosure + "\n")
+	if a.OperatorEmail != "" && r.Email == store.NormalizeEmail(a.OperatorEmail) && a.PrivateBase != "" {
+		e.Lead = "It opens without sign-in on your private network."
+		e.Link = a.PrivateBase + "/a/" + art.Slug + "/"
+		e.Extra = "Away from home: " + public + " (sign in with this email)"
+	}
 	a.send(ctx, "share", mail.Message{
-		To: r.Email, Subject: sender + " shared \"" + art.Title + "\" with you", Text: text.String(),
-		HTML: htmlBody(lead, link, button, "Stop emails from "+sender+": "+stop1+" · Stop all emails from folio: "+stop2, Disclosure),
+		To: r.Email, Subject: sender + " shared \"" + art.Title + "\" with you", Text: e.Text(), HTML: e.HTML(),
 	}, mail.Check{Key: key, Max: a.Limiter.SharePerSenderDay, Window: 24 * time.Hour})
 }
 

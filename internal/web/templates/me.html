@@ -1,40 +1,43 @@
 {{template "head" .}}
 <body>
-<div class="shell">
-{{template "menav" .}}
-<p class="summary">Storage: {{size .Used}} of {{size .Quota}} <meter min="0" max="100" high="90" value="{{pct .Used .Quota}}" aria-label="Storage used"></meter>{{if .Unseen}} · <a href="/me/shared">{{.Unseen}} new shared with you</a>{{end}}</p>
+{{template "mebar" .}}
+<main class="page">
+<div class="title-row"><h1>Artifacts</h1>{{if .Rows}}<span class="meta">{{len .Rows}}</span>{{end}}</div>
+<div class="quota"><div class="meter-row"><span>Storage</span><span>{{size .Used}} of {{size .Quota}}</span></div><meter min="0" max="100" high="90" value="{{pct .Used .Quota}}" aria-label="Storage used"></meter></div>
 
-<details class="card publish"{{if not .Rows}} open{{end}}>
-<summary><b>Publish an artifact</b></summary>
-<form method="post" action="/me/publish" enctype="multipart/form-data" class="stack">
-<input type="text" name="title" required maxlength="200" placeholder="Title" aria-label="Title">
-<input type="text" name="slug" maxlength="64" placeholder="Slug (optional)" aria-label="Slug">
-<label>HTML file <input type="file" name="file" accept=".html,.htm,text/html"></label>
-<textarea name="html" rows="6" placeholder="…or paste one self-contained HTML document" aria-label="HTML"></textarea>
-<button class="primary" type="submit">Publish (private)</button>
+{{if not .Rows}}{{if not .Query}}
+<div class="notice col"><b>Start here: connect your agent.</b><span>Create an agent token and add folio to Claude, ChatGPT, Cursor or any MCP app. Then ask it to publish a page.</span><a class="button primary sm self-start" href="/me/tokens">Connect your agent</a></div>
+{{end}}{{end}}
+
+<details class="card tight publish mb5"{{if not .Rows}} open{{end}}>
+<summary>Publish from the web</summary>
+<form method="post" action="/me/publish" enctype="multipart/form-data" class="form">
+<div class="field"><label for="p-title">Title</label><input id="p-title" type="text" name="title" required maxlength="200"></div>
+<div class="field"><label for="p-slug">Slug <span class="muted">(optional)</span></label><input id="p-slug" type="text" name="slug" maxlength="64" placeholder="my-page"></div>
+<div class="field"><label for="p-file">HTML file</label><input id="p-file" type="file" name="file" accept=".html,.htm,text/html"></div>
+<div class="field"><label for="p-html">…or paste one self-contained HTML document</label><textarea id="p-html" name="html" rows="6"></textarea></div>
+<button class="primary self-start" type="submit">Publish (private)</button>
 </form>
-<p class="muted small">Or connect an agent with an <a href="/me/tokens">agent token</a>.</p>
 </details>
 
 {{if .Rows}}
-<table class="list">
-<thead><tr><th>Artifact</th><th>Visibility</th><th>Ver.</th><th>Updated</th><th><span class="sr-only">Actions</span></th></tr></thead>
-<tbody>
+<div class="list-head"><span class="grow">Artifact</span><span class="col">Updated</span><span class="side w7"></span></div>
+<div class="rows">
 {{range .Rows}}
-<tr{{if .Expired}} class="expired"{{end}}>
-<td><a class="title" href="/a/{{.Slug}}/">{{.Title}}</a><span class="slug">{{.Slug}}</span></td>
-<td class="meta">{{if .Expired}}<span class="badge expired">Expired</span>{{else if .Locked}}<span class="badge">{{template "icon" "lock"}}Made private by the operator</span>{{else if .Public}}<span class="badge public">{{template "icon" "globe"}}Public</span>{{else}}<span class="badge">Private</span>{{end}}</td>
-<td class="meta">v{{.Version}}</td>
-<td class="meta muted" title="{{.UpdatedAt}}">{{.Ago}}</td>
-<td class="actions"><a class="button ghost" href="/me/a/{{.Slug}}">Manage</a></td>
-</tr>
-{{end}}
-</tbody>
-</table>
-{{else if .Query}}
-<div class="empty"><h2>No matches</h2><p><a href="/me">Show all</a></p></div>
+<div class="row{{if .Expired}} expired{{end}}">
+<div class="grow"><a class="t" href="/a/{{.Slug}}/">{{.Title}}</a><div class="m">{{.Slug}} · v{{.Version}}{{if .HasPassword}} · password{{end}}</div></div>
+<span class="col" title="{{.UpdatedAt}}">{{.Ago}}</span>
+<div class="side">
+{{if .Expired}}<span class="badge expired">expired</span>{{else if .Locked}}<span class="badge danger">{{template "icon" "lock"}}made private</span>{{else if .Public}}<span class="badge public">{{template "icon" "globe"}}public</span>{{else}}<span class="badge">private</span>{{end}}
+<a class="button ghost sm" href="/me/a/{{.Slug}}">Manage</a>
+</div>
+</div>
 {{end}}
 </div>
+{{else if .Query}}
+<div class="empty"><h2>No matches</h2><a class="button" href="/me">Show all</a></div>
+{{end}}
+</main>
 {{template "toasts"}}
 </body>
 </html>

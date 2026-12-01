@@ -427,7 +427,7 @@ func TestS11_PublicRouterHasNoOperatorSurface(t *testing.T) {
 	e := newEnv(t)
 	e.publish(map[string]any{"slug": "x", "public": true})
 	cases := []struct{ method, path string }{
-		{"GET", "/"}, {"GET", "/manage/x"}, {"POST", "/api/artifacts/x"}, {"GET", "/friends"}, {"POST", "/api/friends"},
+		{"GET", "/"}, {"GET", "/manage/x"}, {"POST", "/api/artifacts/x"}, {"GET", "/friends"}, {"POST", "/api/friends"}, {"GET", "/users"}, {"POST", "/api/users"}, {"GET", "/connect"},
 		{"POST", "/api/shares/x"}, {"POST", "/mcp"}, {"GET", "/mcp"},
 	}
 	for _, c := range cases {

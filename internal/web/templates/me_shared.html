@@ -1,26 +1,28 @@
 {{template "head" .}}
 <body>
-<div class="shell">
-{{template "menav" .}}
-<h1>Shared with me</h1>
+{{template "mebar" .}}
+<main class="page">
+<div class="title-row"><h1>Shared with me</h1></div>
 {{if .Rows}}
-<table class="list">
-<thead><tr><th>Artifact</th><th>From</th><th>Shared</th><th><span class="sr-only">Actions</span></th></tr></thead>
-<tbody>
+<div class="list-head"><span class="grow">Artifact</span><span class="col">From</span><span class="col">Shared</span><span class="side w85"></span></div>
+<div class="rows">
 {{range .Rows}}
-<tr>
-<td><a class="title" href="/a/{{.Slug}}/">{{.Title}}</a>{{if not .Seen}} <span class="badge">new</span>{{end}}</td>
-<td class="meta">{{.From}}</td>
-<td class="meta muted">{{.Ago}}</td>
-<td class="actions"><form method="post" action="/me/settings"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="back" value="/me/shared"><button class="ghost" name="action" value="block">Block sender</button></form></td>
-</tr>
+<div class="row">
+<div class="grow"><a class="t" href="/a/{{.Slug}}/">{{.Title}}</a><div class="m">from {{.From}} · {{.Ago}}</div></div>
+<span class="col">{{.From}}</span>
+<span class="col">{{.Ago}}</span>
+<div class="side">
+{{if not .Seen}}<span class="badge new">new</span>{{end}}
+<form method="post" action="/me/settings"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="back" value="/me/shared"><button class="ghost sm" name="action" value="block">Block sender</button></form>
+</div>
+</div>
 {{end}}
-</tbody>
-</table>
+</div>
+<p class="hint mt4">Blocking a sender hides everything they shared and stops their emails.</p>
 {{else}}
 <div class="empty"><h2>Nothing shared with you yet</h2><p>When someone shares a folio artifact with your email, it appears here.</p></div>
 {{end}}
-</div>
+</main>
 {{template "toasts"}}
 </body>
 </html>

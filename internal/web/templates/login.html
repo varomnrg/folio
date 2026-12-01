@@ -1,13 +1,27 @@
 {{template "head" .}}
 <body class="center">
-<main class="card">
-<h1>{{.Heading}}</h1>
-<p class="muted">Enter your email. If it can sign in, we'll send a link that works once, for 15 minutes.</p>
-<form method="post" action="/login">
-<input type="email" name="email" aria-label="Email" placeholder="you@example.com" autocomplete="email" autofocus required>
-<button class="primary" type="submit">Send link</button>
-</form>
-<p class="muted small">folio is invite-only. People someone shared an artifact with can sign in too.</p>
+<main class="solo">
+<a class="brand" href="/login">folio</a>
+<div class="card">
+{{if .Sent}}
+<div class="glyph">{{template "icon" "mail"}}</div>
+<h1>Check your email</h1>
+<p class="lead">If that address can sign in, a link is on its way. It works once, for 15 minutes.</p>
+<a class="button block" href="/login{{if .Next}}?next={{.Next}}{{end}}">Use a different email</a>
+<p class="foot">Nothing after a few minutes? Check spam, or try again later.</p>
+{{else if .Gate}}
+<div class="glyph">{{template "icon" "lock"}}</div>
+<h1>Sign in to open this</h1>
+<p class="lead">If it was shared with you, sign in with the email address it was sent to. Otherwise the link may be wrong, or the artifact was removed.</p>
+{{template "emailform" .}}
+<p class="foot">After signing in you come straight back here.</p>
+{{else}}
+<h1>Sign in</h1>
+<p class="lead">We'll email you a link. It works once, for 15 minutes.</p>
+{{template "emailform" .}}
+<p class="foot">folio is invite-only. If someone shared something with you, use the address it was sent to.</p>
+{{end}}
+</div>
 </main>
 </body>
 </html>

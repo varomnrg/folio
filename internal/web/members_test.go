@@ -76,7 +76,7 @@ func (b *browser) open(link string) resp {
 
 func (e *env) invite(email, handle string) {
 	e.t.Helper()
-	r := do(e.t, nil, "POST", e.private.URL+"/api/friends", url.Values{"action": {"invite"}, "email": {email}, "handle": {handle}},
+	r := do(e.t, nil, "POST", e.private.URL+"/api/users", url.Values{"action": {"invite"}, "email": {email}, "handle": {handle}},
 		map[string]string{"Origin": e.private.URL})
 	if r.status != 303 {
 		e.t.Fatalf("invite: %d %s", r.status, r.body)
@@ -107,7 +107,7 @@ func (e *env) friendAction(email, action string, extra url.Values) resp {
 	for k, v := range extra {
 		f[k] = v
 	}
-	return do(e.t, nil, "POST", e.private.URL+"/api/friends", f, map[string]string{"Origin": e.private.URL})
+	return do(e.t, nil, "POST", e.private.URL+"/api/users", f, map[string]string{"Origin": e.private.URL})
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
@@ -668,7 +668,7 @@ func TestS32_ThemeSwitchOnSignedInPagesOnly(t *testing.T) {
 			t.Fatalf("%s CSP %q", p, csp)
 		}
 	}
-	for _, p := range []string{"/", "/friends"} {
+	for _, p := range []string{"/", "/users", "/connect"} {
 		if r := get(t, e.private.URL+p); !strings.Contains(r.body, "data-theme-switch") {
 			t.Fatalf("operator %s has no theme switch", p)
 		}
@@ -690,8 +690,10 @@ func TestS33_WithoutSMTP(t *testing.T) {
 			t.Fatalf("public %s without mail: %d", p, r.status)
 		}
 	}
-	if r := get(t, e.private.URL+"/friends"); r.status != 404 {
-		t.Fatalf("/friends without mail: %d", r.status)
+	for _, p := range []string{"/users", "/friends"} {
+		if r := get(t, e.private.URL+p); r.status != 404 {
+			t.Fatalf("%s without mail: %d", p, r.status)
+		}
 	}
 	tools, _ := e.client().ListTools(context.Background(), nil)
 	if len(tools.Tools) != 5 {

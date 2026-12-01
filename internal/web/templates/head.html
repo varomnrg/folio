@@ -21,19 +21,52 @@
 <template><ui-toast><ui-toast-title></ui-toast-title><ui-toast-description></ui-toast-description></ui-toast></template>
 </ui-toast-region>{{end}}
 
+{{/* Operator shell (private site). Input: .Tab ("artifacts" | "users"), .Members, .UserCount. */}}
+{{define "opbar"}}<header class="bar">
+<a class="brand" href="/">folio</a><span class="role">operator</span>
+<span class="push"></span>
+{{template "theme" "wide"}}
+</header>
+<nav class="tabs" aria-label="Sections">
+<a href="/"{{if eq .Tab "artifacts"}} aria-current="page"{{end}}>Artifacts</a>
+{{if .Members}}<a href="/users"{{if eq .Tab "users"}} aria-current="page"{{end}}>Users{{if .UserCount}} <span class="count">{{.UserCount}}</span>{{end}}</a>{{end}}
+<a href="/connect"{{if eq .Tab "connect"}} aria-current="page"{{end}}>Connect</a>
+</nav>{{end}}
 
-{{define "opnav"}}<nav class="nav" aria-label="Sections"><a href="/">Artifacts</a>{{if .Members}}<a href="/friends">Friends</a>{{end}}</nav>{{end}}
-
-{{define "menav"}}<header class="top">
+{{/* User shell (public site, signed in). Input: .Tab, .Member, .User, .Unseen. */}}
+{{define "mebar"}}<header class="bar">
 <a class="brand" href="{{if .Member}}/me{{else}}/me/shared{{end}}">folio</a>
-<nav class="nav" aria-label="Sections">{{if .Member}}<a href="/me">Artifacts</a><a href="/me/tokens">Agent tokens</a>{{end}}<a href="/me/shared">Shared with me</a><a href="/me/settings">Settings</a></nav>
-<span class="spacer"></span>
-{{template "theme"}}
-<form method="post" action="/logout"><button class="ghost" type="submit">Sign out</button></form>
-</header>{{end}}
+<span class="push"></span>
+{{template "theme" "wide"}}
+<details class="account">
+<summary aria-label="Account"><span class="avatar">{{initial .User}}</span></summary>
+<div class="menu">
+<div class="who"><div><b>{{if .User.Handle}}{{.User.Handle}}{{else}}Signed in{{end}}</b></div><div class="muted small">{{.User.Email}}</div></div>
+<a class="item" href="/me/settings">Settings</a>
+<div class="sep narrow"></div>
+<div class="micro theme-label narrow">Theme</div>
+{{template "theme" "narrow"}}
+<div class="sep"></div>
+<form method="post" action="/logout"><button class="item" type="submit">Sign out</button></form>
+</div>
+</details>
+</header>
+<nav class="tabs" aria-label="Sections">
+{{if .Member}}<a href="/me"{{if eq .Tab "artifacts"}} aria-current="page"{{end}}>Artifacts</a>{{end}}
+<a href="/me/shared"{{if eq .Tab "shared"}} aria-current="page"{{end}}>Shared with me{{if .Unseen}} <span class="count">{{.Unseen}}</span>{{end}}</a>
+{{if .Member}}<a href="/me/tokens"{{if eq .Tab "tokens"}} aria-current="page"{{end}}>Agent tokens</a>{{end}}
+<a href="/me/settings"{{if eq .Tab "settings"}} aria-current="page"{{end}}>Settings</a>
+</nav>{{end}}
 
-{{define "theme"}}<div class="theme-switch" role="group" aria-label="Theme" data-theme-switch hidden>
+{{define "theme"}}<div class="theme-switch {{.}}" role="group" aria-label="Theme" data-theme-switch hidden>
 <button type="button" data-theme-choice="system" aria-pressed="true">System</button>
 <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
 <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
 </div>{{end}}
+
+{{/* Email form used by sign-in and the signed-out gate. Input: .Next (optional). */}}
+{{define "emailform"}}<form class="form" method="post" action="/login">
+<div class="field"><label for="email">Email</label><input id="email" type="email" name="email" placeholder="you@example.com" autocomplete="email" required></div>
+{{if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}
+<button class="primary block" type="submit">Email me a link</button>
+</form>{{end}}

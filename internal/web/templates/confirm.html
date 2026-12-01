@@ -1,12 +1,16 @@
 {{template "head" .}}
 <body class="center">
-<main class="card">
+<main class="solo">
+<span class="brand">folio</span>
+<div class="card">
 <h1>{{.Heading}}</h1>
-{{if .Text}}<p class="muted">{{.Text}}</p>{{end}}
+{{if .Text}}<p class="lead">{{.Text}}</p>{{end}}
+{{if .Disclosure}}<div class="notice"><span class="small">{{.Disclosure}}</span></div>{{end}}
 <form method="post" action="{{.Action}}">
-<button class="primary" type="submit">{{.Button}}</button>
+<button class="primary block" type="submit">{{.Button}}</button>
 </form>
-{{if .Disclosure}}<p class="muted small">{{.Disclosure}}</p>{{end}}
+{{if .Foot}}<p class="foot">{{.Foot}}</p>{{end}}
+</div>
 </main>
 </body>
 </html>

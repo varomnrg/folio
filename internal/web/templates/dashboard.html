@@ -1,40 +1,36 @@
 {{template "head" .}}
 <body>
-<div class="shell">
-<header class="top">
-<a class="brand" href="/">folio</a>
-{{template "opnav" .}}
-<form class="search" method="get" action="/" role="search">
-<input type="search" name="q" value="{{.Query}}" placeholder="Search artifacts" aria-label="Search artifacts">
-{{if .Owner}}<input type="hidden" name="owner" value="{{.Owner}}">{{end}}
-<button type="submit" class="no-js">Search</button>
-</form>
-{{template "theme"}}
-</header>
+{{template "opbar" .}}
+<main class="page">
 {{if .MailExhausted}}<p class="warning" role="status">Today's email limit is reached. Invites, sign-in links and share notices resume after midnight UTC.</p>{{end}}
-{{if .Shared}}<section class="card">
-<h2>Shared with me</h2>
-<ul class="plain">{{range .Shared}}<li><a href="/a/{{.Slug}}/">{{.Title}}</a> <span class="muted">from {{if .OwnerHandle}}{{.OwnerHandle}}{{else}}you{{end}}</span>{{if not .Seen}} <span class="badge">new</span>{{end}}</li>{{end}}</ul>
-</section>{{end}}
+<div class="title-row"><h1>Artifacts</h1>{{if .Rows}}<span class="meta">{{.Total}} · {{.PublicCount}} public{{if .ExpiringSoon}} · {{.ExpiringSoon}} expiring this week{{end}}</span>{{end}}</div>
+<form class="toolbar" method="get" action="/" role="search">
+<div class="search"><input type="search" name="q" value="{{.Query}}" placeholder="Search title or slug" aria-label="Search artifacts">
+{{if .Owner}}<input type="hidden" name="owner" value="{{.Owner}}">{{end}}
+<button type="submit" class="no-js">Search</button></div>
+</form>
 {{if .Owner}}<p class="summary">Showing {{if eq .Owner "me"}}your artifacts{{else}}{{.Owner}}'s artifacts{{end}} · <a href="/">Show all</a></p>{{end}}
+{{if .Query}}<p class="summary">Matching “{{.Query}}” · <a href="/">Clear</a></p>{{end}}
+
+{{if .Shared}}<section class="card tight mb5">
+<h2 class="small mb2">Shared with me</h2>
+<ul class="plain">{{range .Shared}}<li><a href="/a/{{.Slug}}/">{{.Title}}</a> <span class="muted small">from {{if .OwnerHandle}}{{.OwnerHandle}}{{else}}you{{end}}</span>{{if not .Seen}} <span class="badge new">new</span>{{end}}</li>{{end}}</ul>
+</section>{{end}}
 
 {{if .Rows}}
-<p class="summary">{{.Total}} artifact{{if ne .Total 1}}s{{end}} · {{.PublicCount}} public{{if .ExpiringSoon}} · {{.ExpiringSoon}} expiring this week{{end}}{{if .Query}} · matching “{{.Query}}”{{end}}</p>
-<table class="list">
-<thead><tr><th>Artifact</th>{{if .Members}}<th>Owner</th>{{end}}<th>Visibility</th><th>Password</th><th>Ver.</th><th>Updated</th><th><span class="sr-only">Actions</span></th></tr></thead>
-<tbody>
+<div class="list-head"><span class="grow">Artifact</span>{{if .Members}}<span class="col">Owner</span>{{end}}<span class="col">Updated</span><span class="side w95"></span></div>
+<div class="rows">
 {{range .Rows}}
-<tr{{if .Expired}} class="expired"{{end}}>
-<td>{{if .Readable}}<a class="title" href="/a/{{.Slug}}/">{{.Title}}</a>{{else}}<a class="title" href="/manage/{{.Slug}}">{{.Title}}</a>{{end}}<span class="slug">{{.Slug}}</span></td>
-{{if $.Members}}<td class="meta">{{if .Owner}}<a href="/?owner={{.Owner}}">{{.Owner}}</a>{{if .Disabled}} <span class="badge">disabled</span>{{end}}{{else}}<a class="muted" href="/?owner=me">you</a>{{end}}</td>{{end}}
-<td class="meta">{{if .Expired}}<span class="badge expired">Expired</span>{{else if .Locked}}<span class="badge">{{template "icon" "lock"}}Made private</span>{{else if .Public}}<span class="badge public">{{template "icon" "globe"}}Public</span>{{else}}<span class="badge">Private</span>{{end}}</td>
-<td class="meta">{{if .HasPassword}}{{template "icon" "lock"}}<span class="sr-only">Password</span>{{else}}<span class="muted">—</span>{{end}}</td>
-<td class="meta">v{{.Version}}</td>
-<td class="meta muted" title="{{.UpdatedAt}}">{{.Ago}}</td>
-<td class="actions">
-<a class="button ghost no-js" href="/manage/{{.Slug}}">Manage</a>
+<div class="row{{if .Expired}} expired{{end}}">
+<div class="grow">{{if .Readable}}<a class="t" href="/a/{{.Slug}}/">{{.Title}}</a>{{else}}<a class="t" href="/manage/{{.Slug}}">{{.Title}}</a>{{end}}
+<div class="m">{{.Slug}} · v{{.Version}}{{if .HasPassword}} · password{{end}}{{if and $.Members .Owner}} · by {{.Owner}}{{if .Disabled}} (disabled){{end}}{{end}}</div></div>
+{{if $.Members}}<span class="col">{{if .Owner}}<a href="/?owner={{.Owner}}">{{.Owner}}</a>{{else}}<a href="/?owner=me">you</a>{{end}}</span>{{end}}
+<span class="col" title="{{.UpdatedAt}}">{{.Ago}}</span>
+<div class="side">
+{{if .Expired}}<span class="badge expired">expired</span>{{else if .Locked}}<span class="badge">{{template "icon" "lock"}}made private</span>{{else if .Public}}<span class="badge public">{{template "icon" "globe"}}public</span>{{else}}<span class="badge">private</span>{{end}}
+<a class="button ghost sm no-js" href="/manage/{{.Slug}}">Manage</a>
 <ui-menu class="js-only">
-<ui-menu-trigger><button class="ghost" type="button" aria-label="Actions for {{.Title}}">{{template "icon" "ellipsis"}}</button></ui-menu-trigger>
+<ui-menu-trigger><button class="ghost sm icon" type="button" aria-label="Actions for {{.Title}}">{{template "icon" "ellipsis"}}</button></ui-menu-trigger>
 <ui-menu-content hidden>
 {{if .Readable}}<ui-menu-item as-child><a href="/a/{{.Slug}}/">Open</a></ui-menu-item>{{end}}
 <ui-menu-item as-child><a href="/manage/{{.Slug}}">Manage</a></ui-menu-item>
@@ -46,17 +42,16 @@
 </ui-menu-content>
 </ui-menu>
 <form id="vis-{{.Slug}}" method="post" action="/api/artifacts/{{.Slug}}" hidden><input type="hidden" name="action" value="{{if .Public}}unpublish{{else}}publish{{end}}"><input type="hidden" name="back" value="/"></form>
-</td>
-</tr>
-{{end}}
-</tbody>
-</table>
-{{else if .Query}}
-<div class="empty"><h2>No matches</h2><p>Nothing matches “{{.Query}}”. <a href="/">Show all</a></p></div>
-{{else}}
-<div class="empty"><h2>No artifacts yet</h2><p>Ask an agent with the folio MCP server to publish one.<br>They’re private until you make them public.</p></div>
+</div>
+</div>
 {{end}}
 </div>
+{{else if .Query}}
+<div class="empty"><h2>No matches</h2><p>Nothing matches “{{.Query}}”.</p><a class="button" href="/">Show all</a></div>
+{{else}}
+<div class="empty"><h2>No artifacts yet</h2><p>Ask an agent with the folio MCP server to publish one. They're private until you make them public.</p><a class="button" href="/connect">Connect your agent</a></div>
+{{end}}
+</main>
 {{template "toasts"}}
 </body>
 </html>

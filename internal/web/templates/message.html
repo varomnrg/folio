@@ -1,10 +1,13 @@
 {{template "head" .}}
 <body class="center">
-<main class="card">
+<main class="solo">
+<span class="brand">folio</span>
+<div class="card">
 <h1>{{.Heading}}</h1>
-<p class="muted">{{.Text}}</p>
-{{if .Back}}<a class="button" href="{{.Back}}">Back</a>{{end}}
-{{if .SignIn}}<p class="muted small">Shared with you? <a href="/login">Sign in</a> with the email it was sent to.</p>{{end}}
+<p class="lead">{{.Text}}</p>
+{{if .Back}}<a class="button block" href="{{.Back}}">Back</a>{{end}}
+{{if .SignIn}}<a class="button block" href="/login">Sign in</a>{{end}}
+</div>
 </main>
 </body>
 </html>

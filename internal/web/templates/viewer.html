@@ -1,25 +1,28 @@
 {{template "head" .}}
 <body class="viewer">
 <header class="viewer-bar">
+{{if .Private}}<a class="brand" href="/">folio</a><span class="sep">/</span>{{end}}
 <span class="title">{{.Heading}}</span>
+{{if .SharedBy}}<span class="by">Shared by {{.SharedBy}}</span>{{else if .By}}<span class="by hide-sm">by {{.By}}</span>{{end}}
 {{if and .Private (gt (len .Versions) 1)}}
 <ui-menu>
-<ui-menu-trigger><button type="button" class="ghost">{{template "icon" "history"}}v{{.Version}}{{if ne .Version .Current}} of {{.Current}}{{end}}</button></ui-menu-trigger>
+<ui-menu-trigger><button type="button" class="ghost sm">{{template "icon" "history"}}v{{.Version}}{{if ne .Version .Current}} of {{.Current}}{{end}}</button></ui-menu-trigger>
 <ui-menu-content hidden>
 {{range .Versions}}<ui-menu-item as-child><a href="/a/{{$.Slug}}/{{if ne .N $.Current}}v/{{.N}}/{{end}}">v{{.N}}{{if eq .N $.Current}} (current){{end}}</a></ui-menu-item>{{end}}
 </ui-menu-content>
 </ui-menu>
-{{else}}<span class="badge">{{if ne .Version .Current}}v{{.Version}} of {{.Current}}{{else}}v{{.Version}}{{end}}</span>{{end}}
+{{else if ne .Version .Current}}<span class="badge">v{{.Version}} of {{.Current}}</span>{{end}}
 <span class="spacer"></span>
-<details class="info"><summary class="button ghost" aria-label="About this page">ⓘ</summary>
+{{if .Private}}<button type="button" class="ghost sm js-only hide-sm" data-copy="{{.Link}}">{{template "icon" "copy"}}Copy link</button>{{end}}
+<a href="raw" target="_blank" rel="noopener" class="button ghost sm hide-sm">{{template "icon" "external-link"}}Open full page</a>
+<details class="info"><summary class="button ghost sm icon" aria-label="About this page">{{template "icon" "info"}}</summary>
 <div class="info-body">
-{{if .Owner}}<p>Published by <b>{{.Owner}}</b></p>{{end}}
-<p class="muted">Updated {{date .Updated}} UTC</p>
-{{if .PublicVersions}}<p class="muted">Versions:</p><ul class="plain">{{range .PublicVersions}}<li><a href="/a/{{$.Slug}}/{{if ne .N $.Current}}v/{{.N}}/{{end}}">v{{.N}}{{if eq .N $.Current}} (current){{end}}</a></li>{{end}}</ul>{{end}}
+{{if .SharedBy}}<p>Shared by <b>{{.SharedBy}}</b></p>{{else if .By}}<p>Published by <b>{{.By}}</b></p>{{end}}
+<p class="muted small">v{{.Version}} · updated {{date .Updated}} UTC</p>
+{{if .PublicVersions}}<p class="muted small">Versions:</p><ul class="plain">{{range .PublicVersions}}<li><a href="/a/{{$.Slug}}/{{if ne .N $.Current}}v/{{.N}}/{{end}}">v{{.N}}{{if eq .N $.Current}} (current){{end}}</a></li>{{end}}</ul>{{end}}
+<a href="raw" target="_blank" rel="noopener">Open full page</a>
+{{if .Private}}<a href="/">Dashboard</a>{{end}}
 </div></details>
-{{if .Private}}<button type="button" class="ghost js-only hide-sm" data-copy="{{.Link}}">{{template "icon" "copy"}}Copy link</button>{{end}}
-<a href="raw" target="_blank" rel="noopener" class="hide-sm">Open raw {{template "icon" "external-link"}}</a>
-{{if .Private}}<a href="/" class="button ghost">Dashboard</a>{{end}}
 </header>
 <iframe src="raw" sandbox="{{.Sandbox}}" title="{{.Heading}}"></iframe>
 {{if .Private}}{{template "toasts"}}{{end}}

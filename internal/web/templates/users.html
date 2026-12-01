@@ -1,0 +1,53 @@
+{{template "head" .}}
+<body>
+{{template "opbar" .}}
+<main class="page">
+{{if .MailExhausted}}<p class="warning" role="status">Today's email limit is reached. Invites, sign-in links and share notices resume after midnight UTC.</p>{{end}}
+{{if .Notice}}<p class="notice" role="status">{{if eq .Notice "invited"}}Invite sent.{{else if eq .Notice "invited-unsent"}}Saved, but the email was not sent (daily limit). Use Copy invite link.{{else if eq .Notice "resent"}}A new invite was sent; the old link no longer works.{{else if eq .Notice "cancelled"}}Invite cancelled.{{else if eq .Notice "disabled"}}Disabled: they are signed out, their tokens stop working and their artifacts are hidden.{{else if eq .Notice "enabled"}}Enabled again.{{else}}Saved.{{end}}</p>{{end}}
+<div class="title-row"><h1>Users</h1>{{if .Rows}}<span class="meta">{{len .Rows}} user{{if ne (len .Rows) 1}}s{{end}}{{if .Pending}} · {{.Pending}} pending{{end}}</span>{{end}}</div>
+
+<section class="card tight mb6">
+<form class="inline" method="post" action="/api/users">
+<div class="field"><label for="inv-email">Email</label><input id="inv-email" type="email" name="email" required placeholder="name@example.com" autocomplete="off"></div>
+<div class="field narrow"><label for="inv-handle">Handle</label><input id="inv-handle" type="text" name="handle" required pattern="[a-z0-9][a-z0-9\-]{1,30}" placeholder="mika" autocomplete="off"></div>
+<div class="field narrow"><label for="inv-quota">Storage (MiB)</label><input id="inv-quota" type="number" name="quota_mib" min="1" placeholder="{{.DefaultQuotaMiB}}"></div>
+<button class="primary" name="action" value="invite">Send invite</button>
+</form>
+<p class="hint mt2">The handle is shown as the publisher on their pages and can't be changed. The invite link works once, for 7 days.</p>
+</section>
+
+{{if .Rows}}
+<div class="list-head"><span class="grow">User</span><span class="col">Artifacts</span><span class="col">Storage</span><span class="col">Last sign-in</span><span class="side w8"></span></div>
+<div class="rows">
+{{range .Rows}}
+<div class="row">
+<div class="grow"><span class="t">{{.Handle}}</span><div class="m">{{.Email}}</div></div>
+<span class="col"><a href="/?owner={{.Handle}}">{{.Artifacts}}</a></span>
+<span class="col" title="{{pct .Used .QuotaBytes}}% used">{{size .Used}} / {{size .QuotaBytes}}</span>
+<span class="col">{{.Login}}</span>
+<div class="side">
+<span class="badge{{if eq .Status "disabled"}} danger{{end}}">{{if eq .Status "invited"}}pending{{else}}{{.Status}}{{end}}</span>
+<details class="more"><summary class="button ghost sm icon" aria-label="Manage {{.Handle}}">{{template "icon" "ellipsis"}}</summary>
+<div class="more-body">
+{{if eq .Status "invited"}}
+<form method="post" action="/api/users"><input type="hidden" name="id" value="{{.ID}}"><button class="ghost" name="action" value="resend">Resend invite</button></form>
+<form method="post" action="/api/users"><input type="hidden" name="id" value="{{.ID}}"><button class="ghost" name="action" value="copy-link">Copy invite link</button></form>
+<form method="post" action="/api/users"><input type="hidden" name="id" value="{{.ID}}"><button class="ghost danger" name="action" value="cancel">Cancel invite</button></form>
+{{else if eq .Status "active"}}
+<form method="post" action="/api/users"><input type="hidden" name="id" value="{{.ID}}"><button class="ghost danger" name="action" value="disable">Disable</button></form>
+{{else}}
+<form method="post" action="/api/users"><input type="hidden" name="id" value="{{.ID}}"><button class="ghost" name="action" value="enable">Enable</button></form>
+{{end}}
+<form method="post" action="/api/users"><input type="hidden" name="id" value="{{.ID}}"><input type="number" name="quota_mib" min="1" required placeholder="MiB" aria-label="Storage for {{.Handle}} in MiB"><button class="sm" name="action" value="quota">Set storage</button></form>
+</div></details>
+</div>
+</div>
+{{end}}
+</div>
+{{else}}
+<div class="empty"><h2>No users yet</h2><p>Invite someone above. They sign in by email and publish with their own agents.</p></div>
+{{end}}
+</main>
+{{template "toasts"}}
+</body>
+</html>

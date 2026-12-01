@@ -28,6 +28,25 @@ func (d *dashboard) sameOrigin(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// shell adds what the operator bar and tabs need.
+func (d *dashboard) shell(r *http.Request, tab string, data map[string]any) map[string]any {
+	data["Tab"] = tab
+	data["Members"] = d.app.membersOn()
+	if d.app.membersOn() {
+		if list, err := d.app.Svc.Store.Members(r.Context()); err == nil {
+			data["UserCount"] = len(list)
+		}
+	}
+	return data
+}
+
+// connect shows how to add folio to an agent (MCP) and the CLI, with the private site's address.
+func (d *dashboard) connect(w http.ResponseWriter, r *http.Request) {
+	d.app.privatePage(w, http.StatusOK, "connect", d.shell(r, "connect", map[string]any{
+		"Title": "Connect your agent", "Guide": guideData(d.origin, "", true),
+	}))
+}
+
 func (d *dashboard) index(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	owner := store.AllOwners
@@ -70,8 +89,9 @@ func (d *dashboard) index(w http.ResponseWriter, r *http.Request) {
 	data := map[string]any{
 		"Title": "Artifacts", "Rows": rows, "Query": q, "PublicEnabled": d.app.Svc.PublicBase != "",
 		"Total": len(rows), "PublicCount": public, "ExpiringSoon": expiring,
-		"Members": d.app.membersOn(), "Owner": r.URL.Query().Get("owner"),
+		"Owner": r.URL.Query().Get("owner"),
 	}
+	d.shell(r, "artifacts", data)
 	if d.app.membersOn() {
 		data["MailExhausted"] = d.app.Accounts.MailExhausted(r.Context())
 		if shared, err := d.app.Accounts.SharedWithOperator(r.Context()); err == nil {
@@ -95,10 +115,11 @@ func (d *dashboard) detail(w http.ResponseWriter, r *http.Request) {
 	}
 	data := map[string]any{
 		"Title": art.Title, "A": d.app.Svc.InfoOf(art), "Versions": versions, "PublicEnabled": d.app.Svc.PublicBase != "",
-		"ConfirmDelete": r.URL.Query().Get("confirm") == "delete", "Members": d.app.membersOn(),
-		"Member": art.OwnerID != 0, "Readable": artifacts.Operator.CanReadContent(art), "OwnerActive": art.OwnerActive,
+		"ConfirmDelete": r.URL.Query().Get("confirm") == "delete",
+		"Member":        art.OwnerID != 0, "Readable": artifacts.Operator.CanReadContent(art), "OwnerActive": art.OwnerActive,
 		"VersionCount": len(versions),
 	}
+	d.shell(r, "artifacts", data)
 	if art.OwnerID != 0 {
 		// D29: a member's artifact shows metadata only; versions are listed only if it is public.
 		if !artifacts.Operator.CanReadContent(art) {
@@ -234,8 +255,8 @@ func (d *dashboard) shareAction(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/manage/"+slug, http.StatusSeeOther)
 }
 
-// friends lists members with usage and the invite form.
-func (d *dashboard) friends(w http.ResponseWriter, r *http.Request) {
+// users lists invited users with usage and the invite form.
+func (d *dashboard) users(w http.ResponseWriter, r *http.Request) {
 	list, err := d.app.Svc.Store.Members(r.Context())
 	if err != nil {
 		d.app.Log.Error("members", "err", err)
@@ -258,15 +279,21 @@ func (d *dashboard) friends(w http.ResponseWriter, r *http.Request) {
 		}
 		rows = append(rows, row{User: u, Used: used, Artifacts: len(arts), Login: login})
 	}
-	d.app.privatePage(w, http.StatusOK, "friends", map[string]any{
-		"Title": "Friends", "Rows": rows, "DefaultQuotaMiB": d.app.Accounts.DefaultQuota >> 20,
-		"MailExhausted": d.app.Accounts.MailExhausted(r.Context()),
-		"Link":          r.URL.Query().Get("link") != "", "Notice": r.URL.Query().Get("n"),
-	})
+	pending := 0
+	for _, u := range list {
+		if u.Status == "invited" {
+			pending++
+		}
+	}
+	d.app.privatePage(w, http.StatusOK, "users", d.shell(r, "users", map[string]any{
+		"Title": "Users", "Rows": rows, "DefaultQuotaMiB": d.app.Accounts.DefaultQuota >> 20,
+		"MailExhausted": d.app.Accounts.MailExhausted(r.Context()), "Pending": pending,
+		"Notice": r.URL.Query().Get("n"),
+	}))
 }
 
-// friendAction invites and manages members. There is no remove (members delete themselves).
-func (d *dashboard) friendAction(w http.ResponseWriter, r *http.Request) {
+// userAction invites and manages users. There is no remove (users delete themselves).
+func (d *dashboard) userAction(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	ctx := r.Context()
 	id, _ := strconv.ParseInt(r.PostFormValue("id"), 10, 64)
@@ -323,14 +350,14 @@ func (d *dashboard) friendAction(w http.ResponseWriter, r *http.Request) {
 		err = errors.New("unknown action")
 	}
 	if err != nil {
-		d.app.page(w, http.StatusBadRequest, "message", map[string]any{"Title": "Could not save", "Heading": "Could not save", "Text": err.Error(), "Back": "/friends"})
+		d.app.page(w, http.StatusBadRequest, "message", map[string]any{"Title": "Could not save", "Heading": "Could not save", "Text": err.Error(), "Back": "/users"})
 		return
 	}
-	http.Redirect(w, r, "/friends?n="+notice, http.StatusSeeOther)
+	http.Redirect(w, r, "/users?n="+notice, http.StatusSeeOther)
 }
 
 func (d *dashboard) renderInviteLink(w http.ResponseWriter, r *http.Request, link string) {
-	d.app.privatePage(w, http.StatusOK, "invite_link", map[string]any{"Title": "Invite link", "Link": link})
+	d.app.privatePage(w, http.StatusOK, "invite_link", d.shell(r, "users", map[string]any{"Title": "Invite link", "Link": link}))
 }
 
 // ago renders a short relative time for the dashboard.

@@ -1,43 +1,46 @@
 {{template "head" .}}
 <body>
-<div class="shell">
-{{template "menav" .}}
-<h1>Settings</h1>
+{{template "mebar" .}}
+<main class="page w-read">
+<div class="title-row"><h1>Settings</h1></div>
 
-<section class="card">
-<h2>Account</h2>
-<p>{{.User.Email}}{{if .User.Handle}} · handle <b>{{.User.Handle}}</b>{{end}}</p>
-<form method="post" action="/me/settings"><button name="action" value="signout-all">Sign out everywhere</button></form>
+<section>
+<h2 class="small mb2">Account</h2>
+<dl class="facts mb3"><dt>Email</dt><dd>{{.User.Email}}</dd>{{if .User.Handle}}<dt>Handle</dt><dd>{{.User.Handle}}</dd>{{end}}</dl>
+<form method="post" action="/me/settings"><button class="sm" name="action" value="signout-all">Sign out everywhere</button></form>
 </section>
 
-<section class="card">
+<section class="section">
 <h2>When something is shared with me</h2>
-<form class="row" method="post" action="/me/settings">
-{{if eq .User.Notify "email"}}<span>Email me, and show it in folio.</span><button name="action" value="notify-app">Show it in folio only</button>
-{{else}}<span>Show it in folio only (no email).</span><button name="action" value="notify-email">Also email me</button>{{end}}
+<form class="visibility" method="post" action="/me/settings">
+{{if eq .User.Notify "email"}}<span class="small">Email me, and show it in folio.</span><button class="sm" name="action" value="notify-app">Show it in folio only</button>
+{{else}}<span class="small">Show it in folio only (no email).</span><button class="sm" name="action" value="notify-email">Also email me</button>{{end}}
 </form>
-<h3>Blocked</h3>
-<form class="row" method="post" action="/me/settings">
-{{if .BlockAll}}<span>All shares are blocked.</span><input type="hidden" name="key" value="*"><button name="action" value="unblock">Allow shares again</button>
-{{else}}<span class="muted">Block a single sender from Shared with me.</span><button class="danger" name="action" value="block-all">Block all shares</button>{{end}}
-</form>
-{{if .Blocks}}<ul class="plain">{{range .Blocks}}<li><form class="row" method="post" action="/me/settings"><span>{{.Label}}</span><input type="hidden" name="key" value="{{.Key}}"><button class="ghost" name="action" value="unblock">Unblock</button></form></li>{{end}}</ul>{{end}}
 </section>
 
-<section class="card">
+<section class="section">
+<h2>Blocked senders</h2>
+<form class="visibility mb3" method="post" action="/me/settings">
+{{if .BlockAll}}<span class="small">All shares are blocked.</span><input type="hidden" name="key" value="*"><button class="sm" name="action" value="unblock">Allow shares again</button>
+{{else}}<span class="small muted">{{if .Blocks}}Shares from these senders are hidden.{{else}}Nobody blocked.{{end}}</span><button class="sm danger" name="action" value="block-all">Block all shares</button>{{end}}
+</form>
+{{if .Blocks}}<div class="rows">{{range .Blocks}}<div class="row"><div class="grow"><span class="t">{{.Label}}</span></div><form method="post" action="/me/settings"><input type="hidden" name="key" value="{{.Key}}"><button class="ghost sm" name="action" value="unblock">Unblock</button></form></div>{{end}}</div>{{end}}
+</section>
+
+<section class="section">
 <h2>Privacy</h2>
-<p class="muted">{{.Disclosure}}</p>
+<p class="small muted">{{.Disclosure}}</p>
 </section>
 
-<section class="danger-zone card">
+<section class="danger-zone">
 <h2>{{if .Member}}Delete account{{else}}Delete my data{{end}}</h2>
 <p>{{if .Member}}Deletes your account, every artifact and version, your agent tokens, and your shares, immediately. Your slugs become free.{{else}}Deletes your email address, what was shared with you, and your settings. folio keeps only a one-way fingerprint of your address so it never emails you again.{{end}} Backups age out on their normal schedule.</p>
-<form class="row" method="post" action="/me/settings">
-<input type="email" name="confirm" required placeholder="Type your email to confirm" aria-label="Type your email to confirm" autocomplete="off">
+<form class="inline w-form" method="post" action="/me/settings">
+<div class="field"><label for="confirm">Type your email to confirm</label><input id="confirm" type="email" name="confirm" required autocomplete="off"></div>
 <button class="danger solid" name="action" value="delete-account">Delete</button>
 </form>
 </section>
-</div>
+</main>
 {{template "toasts"}}
 </body>
 </html>
