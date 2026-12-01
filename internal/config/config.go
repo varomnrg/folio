@@ -160,7 +160,7 @@ func Load(getenv func(string) string) (Config, []string, error) {
 	}
 	c.OperatorToken = token
 	if !c.MCPEnabled() {
-		warnings = append(warnings, "no operator token configured: MCP is disabled")
+		warnings = append(warnings, "no FOLIO_OPERATOR_TOKEN: create an agent token on the dashboard's Connect page to use MCP")
 	}
 	switch {
 	case !c.PublicEnabled():

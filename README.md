@@ -22,7 +22,8 @@ claude mcp add --transport http folio http://127.0.0.1:8080/mcp \
 ```
 
 Ask your agent to "publish this as a folio page" and open the link. The dashboard is at
-<http://127.0.0.1:8080/>. To run it on a server with a public site, HTTPS and email sign-in for the
+<http://127.0.0.1:8080/>; its **Connect** page makes more named tokens (one per agent or device)
+that you can revoke separately. To run it on a server with a public site, HTTPS and email sign-in for the
 people you invite, see [docs/self-hosting.md](docs/self-hosting.md) and
 [deploy/compose.yaml](deploy/compose.yaml). From source: `go run ./cmd/folio`.
 
@@ -91,8 +92,9 @@ invite links to the log instead.
 ## Connect your agent
 
 folio is an MCP server over streamable HTTP. The address is `<site>/mcp`, with the header
-`Authorization: Bearer <token>`: the private site with the operator token, or the public site with
-a member's agent token (created at `/me/tokens`, shown once).
+`Authorization: Bearer <token>`: the private site with an operator token (made on the dashboard's
+**Connect** page, or `FOLIO_OPERATOR_TOKEN`), or the public site with a member's agent token (made
+at `/me/tokens`). New tokens are shown once.
 
 - **Claude Code:** `claude mcp add --transport http folio <site>/mcp --header "Authorization: Bearer <token>"`
 - **Claude Desktop:** add a server `{"command": "npx", "args": ["mcp-remote", "<site>/mcp", "--header", "Authorization: Bearer <token>"]}`
@@ -110,7 +112,7 @@ The signed-in pages show the same guide with your address and a new token filled
 | `FOLIO_PRIVATE_BASE_URL` | `http://localhost:8080` | Origin of the private site, used for links and the dashboard's origin check |
 | `FOLIO_PUBLIC_ADDR` | *(off)* | Public listener |
 | `FOLIO_PUBLIC_BASE_URL` | | Origin of the public site; required with `FOLIO_PUBLIC_ADDR` |
-| `FOLIO_OPERATOR_TOKEN` or `FOLIO_OPERATOR_TOKEN_FILE` | *(off)* | MCP bearer token (32+ characters); MCP is off without it |
+| `FOLIO_OPERATOR_TOKEN` or `FOLIO_OPERATOR_TOKEN_FILE` | *(none)* | A startup operator token (32+ characters) for MCP and the API. Optional: you can instead create named tokens on the dashboard's **Connect** page |
 | `FOLIO_PUBLIC_CLIENT_IP_HEADER` | | Header carrying the real client IP on the public site, set by your proxy (for example `Cf-Connecting-IP`); used for password rate limits |
 | `FOLIO_MAX_ARTIFACT_BYTES` | `5242880` | Largest accepted HTML document |
 | `FOLIO_SMTP_HOST`, `FOLIO_SMTP_PORT` | *(off)*, `465` | SMTP server (implicit TLS); member features need it and a public site |
@@ -233,8 +235,8 @@ password page and the private site have none. The description is the artifact's 
 
 folio counts views of each artifact: daily views, approximate unique visitors, referring domains
 and a phone/desktop split. A view is a successful open of the viewer page (`/a/SLUG/` or a version
-page); `/raw`, downloads, password and sign-in pages, your own views, and requests from bots and
-link-preview fetchers are not counted.
+page), including your own; `/raw`, downloads, password and sign-in pages, and requests from bots
+and link-preview fetchers are not counted.
 
 - No cookies and no stored IP addresses or User-Agents, and no per-visit rows. Unique visitors come
   from a hash under a random key held only in memory and replaced every UTC midnight and on every

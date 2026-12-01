@@ -1,6 +1,6 @@
 {{/* Connect-your-agent guide. Input: a guide value (Base, MCPURL, Token, Operator). Script-free. */}}
 {{define "guide"}}
-<p class="muted">Add folio to your AI app as an <b>MCP server</b>. The address is <code>{{.MCPURL}}</code> and it needs the header <code>Authorization: Bearer {{.Tok}}</code>.{{if not .Token}} Create a token first{{if .Operator}} (your operator token){{else}} below{{end}}; it is shown only once.{{end}}</p>
+<p class="muted">Add folio to your AI app as an <b>MCP server</b>. The address is <code>{{.MCPURL}}</code> and it needs the header <code>Authorization: Bearer {{.Tok}}</code>.{{if not .Token}} Create a token first{{if .Operator}} above{{else}} below{{end}}; it is shown only once.{{end}}</p>
 <div class="guide-apps section mt4">
 <details{{if .Token}} open{{end}}>
 <summary>Claude Code</summary>

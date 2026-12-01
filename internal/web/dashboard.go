@@ -1,13 +1,17 @@
 package web
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/varomnrg/folio/internal/artifacts"
+	"github.com/varomnrg/folio/internal/mcpserver"
+	"github.com/varomnrg/folio/internal/members"
 	"github.com/varomnrg/folio/internal/store"
 )
 
@@ -42,9 +46,75 @@ func (d *dashboard) shell(r *http.Request, tab string, data map[string]any) map[
 
 // connect shows how to add folio to an agent (MCP) and the CLI, with the private site's address.
 func (d *dashboard) connect(w http.ResponseWriter, r *http.Request) {
+	d.renderConnect(w, r, "", "")
+}
+
+// renderConnect shows the Connect page: the operator's agent tokens and the guide. A new secret is
+// shown only on the response that created it.
+func (d *dashboard) renderConnect(w http.ResponseWriter, r *http.Request, newName, newSecret string) {
+	list, err := d.app.Svc.Store.OperatorTokens(r.Context())
+	if err != nil {
+		d.app.Log.Error("operator tokens", "err", err)
+	}
 	d.app.privatePage(w, http.StatusOK, "connect", d.shell(r, "connect", map[string]any{
-		"Title": "Connect your agent", "Guide": guideData(d.origin, "", true),
+		"Title": "Connect your agent", "Guide": guideData(d.origin, newSecret, true),
+		"Tokens": list, "Now": d.app.now(), "NewName": newName, "NewSecret": newSecret, "Max": store.MaxAPITokens,
 	}))
+}
+
+func (d *dashboard) tokenAction(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	id, _ := strconv.ParseInt(r.PostFormValue("id"), 10, 64)
+	failed := func(err error) {
+		d.app.page(w, http.StatusBadRequest, "message", map[string]any{"Title": "Could not save", "Heading": "Could not save", "Text": err.Error(), "Back": "/connect"})
+	}
+	switch r.PostFormValue("action") {
+	case "create":
+		name := strings.TrimSpace(r.PostFormValue("name"))
+		days, _ := strconv.Atoi(r.PostFormValue("days"))
+		secret, err := createOperatorToken(r.Context(), d.app.Svc, name, days)
+		if err != nil {
+			failed(err)
+			return
+		}
+		d.renderConnect(w, r, name, secret)
+	case "regenerate":
+		secret := mcpserver.OperatorTokenPrefix + members.Secret()
+		if err := d.app.Svc.Store.RegenerateOperatorToken(r.Context(), id, secret); err != nil {
+			failed(errors.New("no such token"))
+			return
+		}
+		d.renderConnect(w, r, r.PostFormValue("name"), secret)
+	case "revoke":
+		_ = d.app.Svc.Store.RevokeOperatorToken(r.Context(), id)
+		http.Redirect(w, r, "/connect", http.StatusSeeOther)
+	default:
+		failed(errors.New("unknown action"))
+	}
+}
+
+func createOperatorToken(ctx context.Context, svc *artifacts.Service, name string, days int) (string, error) {
+	if name == "" || len([]rune(name)) > 40 {
+		return "", errors.New("give the token a name of up to 40 characters")
+	}
+	var exp time.Time
+	switch days {
+	case 0:
+	case 30, 90, 365:
+		exp = svc.Now().Add(time.Duration(days) * 24 * time.Hour)
+	default:
+		return "", errors.New("expiry is 30, 90 or 365 days, or none")
+	}
+	secret := mcpserver.OperatorTokenPrefix + members.Secret()
+	switch err := svc.Store.AddOperatorToken(ctx, name, secret, exp); {
+	case errors.Is(err, store.ErrTooMany):
+		return "", fmt.Errorf("you can have at most %d tokens; revoke one first", store.MaxAPITokens)
+	case errors.Is(err, store.ErrExists):
+		return "", errors.New("you already have a token with that name")
+	case err != nil:
+		return "", err
+	}
+	return secret, nil
 }
 
 func (d *dashboard) index(w http.ResponseWriter, r *http.Request) {

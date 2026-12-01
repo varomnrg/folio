@@ -68,17 +68,15 @@ func run(log *slog.Logger) error {
 	mcpserver.Version = version
 	// Room for a maximum-size artifact JSON-escaped plus the envelope.
 	maxBody := cfg.MaxArtifactBytes*2 + 64<<10
-	var mcpHandler, memberMCP http.Handler
-	if cfg.MCPEnabled() {
-		mcpHandler = mcpserver.Handler(svc, acc, cfg.OperatorToken, maxBody)
-	}
+	// The private MCP and API always exist: they admit FOLIO_OPERATOR_TOKEN (when set) and tokens
+	// created on the dashboard's Connect page.
+	mcpHandler := mcpserver.Handler(svc, acc, cfg.OperatorToken, maxBody)
+	var memberMCP http.Handler
 	if acc.Enabled() {
 		memberMCP = mcpserver.MemberHandler(svc, acc, maxBody)
 	}
-	var privateAPI, memberAPI http.Handler
-	if cfg.MCPEnabled() {
-		privateAPI = api.Private(svc, acc, cfg.OperatorToken, maxBody)
-	}
+	privateAPI := api.Private(svc, acc, cfg.OperatorToken, maxBody)
+	var memberAPI http.Handler
 	if acc.Enabled() {
 		memberAPI = api.Public(svc, acc, maxBody)
 	}

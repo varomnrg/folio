@@ -2,10 +2,47 @@
 <body>
 {{template "opbar" .}}
 <main class="page">
-<div class="title-row"><h1>Connect your agent</h1></div>
+<div class="title-row"><h1>Connect your agent</h1><span class="meta">{{len .Tokens}} of {{.Max}} tokens</span></div>
+
+{{if .NewSecret}}
+<div class="notice col" role="status">
+<b>Copy your new token “{{.NewName}}” now. It won't be shown again.</b>
+<div class="link-field"><label for="secret">Token</label><input id="secret" readonly value="{{.NewSecret}}"><button type="button" class="js-only" data-copy="{{.NewSecret}}">{{template "icon" "copy"}}Copy</button></div>
+</div>
+{{end}}
+
+{{if lt (len .Tokens) .Max}}
+<section class="card tight mb6">
+<form class="inline" method="post" action="/connect">
+<div class="field"><label for="t-name">Name</label><input id="t-name" type="text" name="name" required maxlength="40" placeholder="laptop claude"></div>
+<div class="field narrow"><label for="t-days">Expires</label><select id="t-days" name="days"><option value="0">Never</option><option value="30">30 days</option><option value="90">90 days</option><option value="365">365 days</option></select></div>
+<button class="primary" name="action" value="create">Create token</button>
+</form>
+<p class="hint mt2">Operator tokens work only on this private site and can do everything you can. Give each agent or device its own, so you can revoke one without the others.</p>
+</section>
+{{else}}<p class="notice">You have the maximum of {{.Max}} tokens. Revoke one to create another.</p>{{end}}
+
+{{if .Tokens}}
+<div class="list-head"><span class="grow">Name</span><span class="col">Created</span><span class="col">Last used</span><span class="col">Expires</span><span class="side w11"></span></div>
+<div class="rows mb6">
+{{range .Tokens}}
+<div class="row{{if .Expired $.Now}} expired{{end}}">
+<div class="grow"><span class="t">{{.Name}}</span></div>
+<span class="col">{{date .CreatedAt}}</span>
+<span class="col">{{if .LastUsedAt.IsZero}}never{{else}}{{date .LastUsedAt}}{{end}}</span>
+<span class="col">{{if .ExpiresAt.IsZero}}never{{else if .Expired $.Now}}<span class="badge expired">expired</span>{{else}}{{date .ExpiresAt}}{{end}}</span>
+<div class="side w11">
+<form method="post" action="/connect"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="name" value="{{.Name}}"><button class="ghost sm" name="action" value="regenerate">Regenerate</button></form>
+<form method="post" action="/connect"><input type="hidden" name="id" value="{{.ID}}"><button class="sm danger" name="action" value="revoke">Revoke</button></form>
+</div>
+</div>
+{{end}}
+</div>
+{{end}}
+
 <div class="card w-read">
 {{template "guide" .Guide}}
-<p class="muted small mt4">Your operator token is the one folio was started with (<code>FOLIO_OPERATOR_TOKEN</code>). It works only on this private site.</p>
+<p class="muted small mt4">Tokens made here and the one folio was started with (<code>FOLIO_OPERATOR_TOKEN</code>, if any) work only on this private site.</p>
 </div>
 </main>
 {{template "toasts"}}

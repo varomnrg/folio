@@ -23,11 +23,13 @@ const Prefix = "/api/v1/"
 // authFunc identifies the caller from a bearer token: the actor and its rate-limit key.
 type authFunc func(ctx context.Context, token string) (artifacts.Actor, string, bool)
 
-// Private serves the API for the private site: only the operator token is admitted.
+// Private serves the API for the private site: only operator tokens (the startup token or one made
+// on the dashboard) are admitted.
 func Private(svc *artifacts.Service, acc *members.Accounts, operatorToken string, maxBody int64) http.Handler {
-	check := mcpserver.OperatorCheck(operatorToken)
-	return noStore(routes(svc, acc, maxBody, func(_ context.Context, token string) (artifacts.Actor, string, bool) {
-		return artifacts.Operator, artifacts.OperatorKey, check(token)
+	check := mcpserver.OperatorCheck(svc.Store, operatorToken)
+	return noStore(routes(svc, acc, maxBody, func(ctx context.Context, token string) (artifacts.Actor, string, bool) {
+		key, ok := check(ctx, token)
+		return artifacts.Operator, key, ok
 	}))
 }
 

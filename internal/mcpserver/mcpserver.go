@@ -273,30 +273,42 @@ func unauthorized(w http.ResponseWriter) {
 
 // Handler serves the operator MCP, admitting only requests bearing the operator token.
 func Handler(svc *artifacts.Service, acc *members.Accounts, token string, maxBody int64) http.Handler {
-	return OperatorOnly(token, streamable(NewServer(svc, acc, false), maxBody))
-}
-
-// OperatorOnly admits only requests bearing the operator token (shared by the MCP and the HTTP API).
-func OperatorOnly(token string, h http.Handler) http.Handler {
-	check := OperatorCheck(token)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if !ok || !check(got) {
-			unauthorized(w)
-			return
+	check := OperatorCheck(svc.Store, token)
+	h := streamable(NewServer(svc, acc, false), maxBody)
+	verify := func(ctx context.Context, got string, _ *http.Request) (*auth.TokenInfo, error) {
+		key, ok := check(ctx, got)
+		if !ok {
+			return nil, auth.ErrInvalidToken
 		}
-		h.ServeHTTP(w, r)
-	})
+		// The same UserID for every operator token: they are one principal.
+		return &auth.TokenInfo{UserID: "operator", Extra: map[string]any{"actor": artifacts.Operator, "limit": key}}, nil
+	}
+	return auth.RequireBearerToken(verify, &auth.RequireBearerTokenOptions{AllowMissingExpiration: true})(h)
 }
 
-// OperatorCheck returns a constant-time comparison against the operator token.
-func OperatorCheck(token string) func(got string) bool {
+// OperatorCheck admits the startup operator token (FOLIO_OPERATOR_TOKEN, compared in constant
+// time) or a live operator token created on the private dashboard. It returns the token's
+// rate-limit key. Operator tokens are only ever checked by the private site's handlers.
+func OperatorCheck(st *store.Store, token string) func(ctx context.Context, got string) (string, bool) {
 	want := sha256.Sum256([]byte(token))
-	return func(got string) bool {
+	return func(ctx context.Context, got string) (string, bool) {
+		if got == "" {
+			return "", false
+		}
 		sum := sha256.Sum256([]byte(got))
-		return subtle.ConstantTimeCompare(sum[:], want[:]) == 1
+		if token != "" && subtle.ConstantTimeCompare(sum[:], want[:]) == 1 {
+			return artifacts.OperatorKey, true
+		}
+		if strings.HasPrefix(got, OperatorTokenPrefix) && st.OperatorTokenValid(ctx, got) {
+			return artifacts.TokenKey(got), true
+		}
+		return "", false
 	}
 }
+
+// OperatorTokenPrefix marks operator dashboard tokens, so leaks are recognisable and a member token
+// is never looked up as an operator token.
+const OperatorTokenPrefix = "folio_op_"
 
 // MemberHandler serves the member MCP, admitting only live member agent tokens.
 func MemberHandler(svc *artifacts.Service, acc *members.Accounts, maxBody int64) http.Handler {

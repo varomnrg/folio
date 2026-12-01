@@ -152,6 +152,7 @@ func (a *App) PrivateHandler(baseURL string) http.Handler {
 	mux.HandleFunc("GET /{$}", d.index)
 	mux.HandleFunc("GET /manage/{slug}", d.detail)
 	mux.HandleFunc("GET /connect", d.connect)
+	mux.HandleFunc("POST /connect", d.sameOrigin(d.tokenAction))
 	mux.HandleFunc("POST /api/artifacts/{slug}", d.sameOrigin(d.action))
 	if a.membersOn() {
 		mux.HandleFunc("GET /users", d.users)
@@ -318,9 +319,8 @@ func (a *App) view(w http.ResponseWriter, r *http.Request, s surface, n int, raw
 		w.Write(html)
 		return
 	}
-	if !(art.OwnerID == 0 && !s.public) && !(s.public && art.OwnerID != 0 && a.sessionUser(r).ID == art.OwnerID) {
-		stats.For(a.Svc.Store).Record(art.Slug, clientIP(r, s.ipHeader), r.UserAgent(), r.Referer())
-	}
+	// Every human view counts, the owner's included (bots are filtered in Record).
+	stats.For(a.Svc.Store).Record(art.Slug, clientIP(r, s.ipHeader), r.UserAgent(), r.Referer())
 	data := map[string]any{
 		"Title": art.Title, "Heading": art.Title, "Slug": art.Slug, "Version": shown, "Current": art.CurrentVer,
 		"Sandbox": sandboxFlags, "Private": !s.public, "Owner": art.OwnerHandle, "Updated": art.UpdatedAt,

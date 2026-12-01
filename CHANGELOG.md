@@ -4,6 +4,16 @@ All notable changes. Versions follow [semantic versioning](https://semver.org/):
 `/api/v1` endpoints, CLI commands, MCP tools and parameters, `FOLIO_*` settings and the database
 are stable within a major version.
 
+## 1.0.1 (2026-12-01)
+
+### Added
+- **Operator agent tokens:** the private dashboard's Connect page creates, regenerates and revokes
+  named tokens (optional expiry). They work on the private MCP and API only, beside
+  `FOLIO_OPERATOR_TOKEN`, which is now optional.
+
+### Changed
+- View counts include the owner's own views.
+
 ## 1.0.0 (2026-12-01)
 
 First stable release.

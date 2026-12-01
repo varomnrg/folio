@@ -40,8 +40,9 @@ func TestS65_WhatIsCounted(t *testing.T) {
 	e.visit(e.public.URL, "/a/"+slug+"/", phoneUA, "https://www.example.com/page")
 	e.visit(e.public.URL, "/a/"+slug+"/", phoneUA, "https://www.example.com/page")
 	e.visit(e.public.URL, "/a/"+slug+"/", desktopUA, e.public.URL+"/somewhere")
-	// Not counted: the owner (operator on the private site), a bot, /raw.
+	// Counted too: the owner (operator on the private site, same visitor as above: no new visitor).
 	e.visit(e.private.URL, "/a/"+slug+"/", desktopUA, "")
+	// Not counted: bots, /raw.
 	e.visit(e.public.URL, "/a/"+slug+"/", "Mozilla/5.0 (compatible; Googlebot/2.1)", "")
 	e.visit(e.public.URL, "/a/"+slug+"/", "Slackbot-LinkExpanding 1.0", "")
 	e.visit(e.public.URL, "/a/"+slug+"/raw", desktopUA, "")
@@ -50,7 +51,7 @@ func TestS65_WhatIsCounted(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("stats: %d", code)
 	}
-	if num(out, "views_30d") != 3 || num(out, "visitors_30d") != 2 || num(out, "phone_30d") != 2 || num(out, "desktop_30d") != 1 {
+	if num(out, "views_30d") != 4 || num(out, "visitors_30d") != 2 || num(out, "phone_30d") != 2 || num(out, "desktop_30d") != 2 {
 		t.Fatalf("totals: %v", out)
 	}
 	refs, _ := out["referrers"].([]any)
@@ -62,7 +63,8 @@ func TestS65_WhatIsCounted(t *testing.T) {
 	}
 }
 
-func TestS65_OwnerViewsNotCounted(t *testing.T) {
+// D66: the owner's own views count (Timothy, 2026-12-01: "B").
+func TestS65_OwnerViewsCounted(t *testing.T) {
 	e := newEnv(t)
 	b := e.member("m@example.test", "mia")
 	tok := b.token("agent", "30")
@@ -74,13 +76,13 @@ func TestS65_OwnerViewsNotCounted(t *testing.T) {
 	if r := b.post("/me/a/"+slug, url.Values{"action": {"publish"}}); r.status != 303 {
 		t.Fatalf("publish: %d", r.status)
 	}
-	if r := b.get("/a/" + slug + "/"); r.status != 200 {
+	if r := do(t, b.c, "GET", e.public.URL+"/a/"+slug+"/", nil, map[string]string{"User-Agent": desktopUA}); r.status != 200 {
 		t.Fatalf("owner view: %d", r.status)
 	}
 	e.visit(e.public.URL, "/a/"+slug+"/", desktopUA, "")
 	_, out := e.apiStats(e.public.URL, tok, slug)
-	if num(out, "views_30d") != 1 {
-		t.Fatalf("owner view counted: %v", out)
+	if num(out, "views_30d") != 2 {
+		t.Fatalf("owner view not counted: %v", out)
 	}
 }
 
