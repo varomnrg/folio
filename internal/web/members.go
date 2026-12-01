@@ -287,17 +287,24 @@ func (m *member) publish(w http.ResponseWriter, r *http.Request, u store.User) {
 		m.fail(w, errors.New("the upload is too large"))
 		return
 	}
-	html := r.FormValue("html")
-	if f, _, err := r.FormFile("file"); err == nil {
+	body := r.FormValue("html")
+	markdown := r.FormValue("format") == "markdown"
+	if f, h, err := r.FormFile("file"); err == nil {
 		b, _ := io.ReadAll(io.LimitReader(f, m.app.Svc.MaxBytes+1))
 		f.Close()
 		if len(b) > 0 {
-			html = string(b)
+			body = string(b)
+			name := strings.ToLower(h.Filename)
+			markdown = strings.HasSuffix(name, ".md") || strings.HasSuffix(name, ".markdown")
 		}
 	}
-	info, err := m.app.Svc.PublishAs(r.Context(), members.ActorOf(u), false, artifacts.PublishInput{
-		Title: r.FormValue("title"), HTML: html, Slug: r.FormValue("slug"),
-	})
+	in := artifacts.PublishInput{Title: r.FormValue("title"), Slug: r.FormValue("slug")}
+	if markdown {
+		in.Markdown = body
+	} else {
+		in.HTML = body
+	}
+	info, err := m.app.Svc.PublishAs(r.Context(), members.ActorOf(u), false, in)
 	if err != nil {
 		m.fail(w, err)
 		return
@@ -315,6 +322,8 @@ func (m *member) detail(w http.ResponseWriter, r *http.Request, u store.User) {
 	shares, _ := m.app.Svc.Store.SharesOf(r.Context(), art.Slug)
 	d := m.pageData(r, u, art.Title, "artifacts")
 	d["A"], d["Versions"], d["Shares"], d["ConfirmDelete"] = m.memberInfo(art), versions, shares, r.URL.Query().Get("confirm") == "delete"
+	d["Data"], _ = m.app.Svc.DataFor(r.Context(), members.ActorOf(u), art.Slug)
+	d["DataAction"] = "/me/a/" + art.Slug
 	m.app.privatePage(w, http.StatusOK, "me_detail", d)
 }
 
@@ -325,6 +334,13 @@ func (m *member) action(w http.ResponseWriter, r *http.Request, u store.User) {
 	t, f := true, false
 	var in artifacts.UpdateInput
 	switch r.PostFormValue("action") {
+	case "clear-data":
+		if err := m.app.Svc.ClearDataFor(r.Context(), actor, slug); err != nil {
+			m.fail(w, err)
+			return
+		}
+		http.Redirect(w, r, "/me/a/"+slug, http.StatusSeeOther)
+		return
 	case "publish":
 		in.Public = &t
 	case "unpublish":

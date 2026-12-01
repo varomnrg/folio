@@ -17,6 +17,20 @@
 </form>
 {{end}}
 
+{{/* Download links. Input: artifacts.Info. */}}
+{{define "downloads"}}<a class="button ghost" href="/a/{{.Slug}}/download" download>{{template "icon" "download"}}Download</a>{{if eq .Format "markdown"}}<a class="button ghost hide-sm" href="/a/{{.Slug}}/download.md" download>.md</a>{{end}}{{end}}
+
+{{/* Saved data. Input: .Data ([]store.DataEntry or nil), .DataAction, .A. */}}
+{{define "datazone"}}{{if .DataAction}}<section class="section data-zone">
+<h2 class="small mb2">Saved data</h2>
+{{if .Data}}<p class="hint mb3">{{len .Data}} key{{if ne (len .Data) 1}}s{{end}} saved by this page's scripts (you and people it's shared with). Agents read it with <code>get_artifact_data</code>.</p>
+<details class="card tight"><summary>View saved data</summary>
+<dl class="facts data-list mt2">{{range .Data}}<dt>{{.Key}}</dt><dd><code>{{printf "%s" .Value}}</code></dd>{{end}}</dl>
+</details>
+<form method="post" action="{{.DataAction}}" class="mt4"><button class="sm" name="action" value="clear-data">{{template "icon" "trash-2"}}Clear saved data</button></form>
+{{else}}<p class="hint">Nothing saved. Pages can keep small values here with <code>window.folio.data</code>; see the README.</p>{{end}}
+</section>{{end}}{{end}}
+
 {{/* Link-preview description. Input: .A, .Action. */}}
 {{define "descfield"}}<form class="form" method="post" action="{{.Action}}">
 <div class="field"><label for="desc">Description</label><textarea id="desc" name="description" maxlength="300" rows="2" placeholder="Shown in link previews of public pages">{{.A.Description}}</textarea>

@@ -25,8 +25,9 @@ import (
 var Version = "dev"
 
 type publishIn struct {
-	Title         string `json:"title" jsonschema:"Short human title; also used to derive the slug"`
-	HTML          string `json:"html" jsonschema:"One complete, self-contained HTML document (inline CSS and JS; no local files)"`
+	Title         string `json:"title,omitempty" jsonschema:"Short human title; also used to derive the slug. Required for html; for markdown it defaults to the first # heading"`
+	HTML          string `json:"html,omitempty" jsonschema:"One complete, self-contained HTML document (inline CSS and JS; no local files). Its scripts can keep small JSON values with window.folio.data (see the server instructions). Give html or markdown"`
+	Markdown      string `json:"markdown,omitempty" jsonschema:"Markdown source instead of html (GitHub-flavoured: tables, task lists, code). folio renders it as a readable document; raw HTML inside it is shown as text"`
 	Slug          string `json:"slug,omitempty" jsonschema:"Optional readable slug; a taken slug gets -2, -3, ..."`
 	Public        bool   `json:"public,omitempty" jsonschema:"Make it readable by anyone on the internet. Default false. Only when the user asks to share it publicly"`
 	Password      string `json:"password,omitempty" jsonschema:"Optional password viewers must enter"`
@@ -37,6 +38,7 @@ type publishIn struct {
 type updateIn struct {
 	Slug          string  `json:"slug" jsonschema:"Slug of an existing artifact"`
 	HTML          *string `json:"html,omitempty" jsonschema:"New full HTML document; becomes the next version"`
+	Markdown      *string `json:"markdown,omitempty" jsonschema:"New Markdown source instead of html; becomes the next version"`
 	Title         *string `json:"title,omitempty" jsonschema:"New title"`
 	Public        *bool   `json:"public,omitempty" jsonschema:"true to publish on the public site, false to make it private"`
 	Password      *string `json:"password,omitempty" jsonschema:"New password; empty string removes the password"`
@@ -57,7 +59,18 @@ type getIn struct {
 type getOut struct {
 	artifacts.Info
 	ShownVersion int    `json:"shown_version"`
-	HTML         string `json:"html"`
+	HTML         string `json:"html"`               // the served document (Markdown rendered)
+	Markdown     string `json:"markdown,omitempty"` // the source, for Markdown versions
+}
+
+type dataOut struct {
+	Entries []dataEntry `json:"entries"`
+}
+
+type dataEntry struct {
+	Key       string `json:"key"`
+	Value     any    `json:"value" jsonschema:"The stored JSON value"`
+	UpdatedAt string `json:"updated_at"`
 }
 
 type listIn struct {
@@ -137,12 +150,13 @@ func limitKey(req *mcp.CallToolRequest) string {
 
 // NewServer builds the MCP server. member selects the member tool set.
 func NewServer(svc *artifacts.Service, acc *members.Accounts, member bool) *mcp.Server {
-	instructions := "folio hosts single-file HTML artifacts and returns links. Artifacts are private by default " +
+	instructions := "folio hosts single-file HTML or Markdown artifacts and returns links. Artifacts are private by default " +
 		"(reachable only on the operator's network). Set public only when the user asks to share an artifact publicly."
 	if member {
-		instructions = "folio hosts single-file HTML artifacts and returns links. Artifacts you publish are private to " +
+		instructions = "folio hosts single-file HTML or Markdown artifacts and returns links. Artifacts you publish are private to " +
 			"your account; only you can make one public, on your folio dashboard. You can share a private artifact with an email address."
 	}
+	instructions += "\n\n" + SavedDataHelp
 	s := mcp.NewServer(&mcp.Implementation{Name: "folio", Version: Version}, &mcp.ServerOptions{Instructions: instructions})
 	publicDesc := "Publish a new self-contained HTML artifact and get its link. Private unless public is true; make it public only when the user asks to share it."
 	if member {
@@ -168,6 +182,11 @@ func NewServer(svc *artifacts.Service, acc *members.Accounts, member bool) *mcp.
 	mcp.AddTool(s, &mcp.Tool{Name: "get_artifact", Description: "Read one of your artifacts' metadata and HTML (current or a given version)."},
 		func(ctx context.Context, req *mcp.CallToolRequest, in getIn) (*mcp.CallToolResult, getOut, error) {
 			out, err := ops.Get(ctx, actorFrom(ctx, req), in)
+			return nil, out, err
+		})
+	mcp.AddTool(s, &mcp.Tool{Name: "get_artifact_data", Description: "Read the saved data of one of your artifacts: the JSON values its page stored with window.folio.data (for example checklist ticks or form answers people entered)."},
+		func(ctx context.Context, req *mcp.CallToolRequest, in slugIn) (*mcp.CallToolResult, dataOut, error) {
+			out, err := ops.Data(ctx, actorFrom(ctx, req), in.Slug)
 			return nil, out, err
 		})
 	listDesc := "List your artifacts, newest first, optionally filtered by title or slug."

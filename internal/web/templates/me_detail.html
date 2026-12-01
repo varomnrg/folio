@@ -8,7 +8,7 @@
 {{if .A.Expired}}<span class="badge expired">expired</span>{{end}}
 {{if .A.Public}}<span class="badge public">{{template "icon" "globe"}}public</span>{{end}}
 {{if .A.HasPassword}}<span class="badge">{{template "icon" "lock"}}password</span>{{end}}
-<div class="actions"><a class="button" href="/a/{{.A.Slug}}/">{{template "icon" "external-link"}}Open</a></div>
+<div class="actions">{{template "downloads" .A}}<a class="button" href="/a/{{.A.Slug}}/">{{template "icon" "external-link"}}Open</a></div>
 </div>
 
 {{if .A.Locked}}<div class="notice warn">{{template "icon" "lock"}}<span>The operator made this artifact private. You can still view, update and share it privately, but you can't make it public.</span></div>{{end}}
@@ -60,6 +60,7 @@
 {{template "versions" .}}
 </ui-tabs-panel>
 </ui-tabs>
+{{template "datazone" .}}
 
 {{template "deletezone" (dict "A" .A "ConfirmDelete" .ConfirmDelete "Count" (len .Versions) "Action" (printf "/me/a/%s" .A.Slug) "Back" (printf "/me/a/%s" .A.Slug))}}
 </main>

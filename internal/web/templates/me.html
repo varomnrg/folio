@@ -12,10 +12,11 @@
 <details class="card tight publish mb5"{{if not .Rows}} open{{end}}>
 <summary>Publish from the web</summary>
 <form method="post" action="/me/publish" enctype="multipart/form-data" class="form">
-<div class="field"><label for="p-title">Title</label><input id="p-title" type="text" name="title" required maxlength="200"></div>
+<div class="field"><label for="p-title">Title <span class="muted">(optional for Markdown)</span></label><input id="p-title" type="text" name="title" maxlength="200"></div>
 <div class="field"><label for="p-slug">Slug <span class="muted">(optional)</span></label><input id="p-slug" type="text" name="slug" maxlength="64" placeholder="my-page"></div>
-<div class="field"><label for="p-file">HTML file</label><input id="p-file" type="file" name="file" accept=".html,.htm,text/html"></div>
-<div class="field"><label for="p-html">…or paste one self-contained HTML document</label><textarea id="p-html" name="html" rows="6"></textarea></div>
+<div class="field"><label for="p-file">HTML or Markdown file</label><input id="p-file" type="file" name="file" accept=".html,.htm,.md,.markdown,text/html,text/markdown"></div>
+<div class="field"><label for="p-html">…or paste a self-contained HTML document or Markdown</label><textarea id="p-html" name="html" rows="6"></textarea>
+<div class="format-choice" role="radiogroup" aria-label="Pasted text is"><label><input type="radio" name="format" value="html" checked> HTML</label><label><input type="radio" name="format" value="markdown"> Markdown</label></div></div>
 <button class="primary self-start" type="submit">Publish (private)</button>
 </form>
 </details>

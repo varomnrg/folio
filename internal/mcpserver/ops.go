@@ -2,7 +2,9 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/varomnrg/folio/internal/artifacts"
 	"github.com/varomnrg/folio/internal/members"
@@ -28,7 +30,17 @@ type (
 	SharesOut  = sharesOut
 	ShareIn    = shareIn
 	MembersOut = membersOut
+	DataOut    = dataOut
 )
+
+// SavedDataHelp tells agents how artifact pages keep data; it is part of the server instructions.
+const SavedDataHelp = "Saved data: an HTML artifact's scripts can keep small JSON values on folio with " +
+	"window.folio.data: await folio.data.get(key), folio.data.set(key, value), folio.data.delete(key), " +
+	"folio.data.all() (an object of every key), and folio.data.canWrite (true for the artifact's owner and " +
+	"signed-in people it is shared with; everyone else can only read). There is one shared copy per artifact " +
+	"(at most 200 keys, 16 KB per value, 64 KB in total). Use it for checklists, forms or small trackers, and " +
+	"read what was entered with get_artifact_data. It is not available in downloaded copies, so pages should " +
+	"still work without it (check window.folio)."
 
 // ErrRateLimited means a token exceeded its write limit.
 var ErrRateLimited = errors.New("too many writes; at most 60 per minute per token")
@@ -45,12 +57,35 @@ func (o Ops) Allow(key string) error {
 }
 
 func (o Ops) Publish(ctx context.Context, actor artifacts.Actor, in PublishIn) (artifacts.Info, error) {
-	return o.Svc.PublishAs(ctx, actor, true, artifacts.PublishInput(in))
+	return o.Svc.PublishAs(ctx, actor, true, artifacts.PublishInput{
+		Title: in.Title, HTML: in.HTML, Markdown: in.Markdown, Slug: in.Slug, Public: in.Public,
+		Password: in.Password, ExpiresInDays: in.ExpiresInDays, Description: in.Description,
+	})
+}
+
+// Data returns the saved data of one of actor's artifacts.
+func (o Ops) Data(ctx context.Context, actor artifacts.Actor, slug string) (DataOut, error) {
+	entries, err := o.Svc.DataFor(ctx, actor, slug)
+	if err != nil {
+		return DataOut{}, notFound(err, slug)
+	}
+	out := DataOut{Entries: make([]dataEntry, 0, len(entries))}
+	for _, e := range entries {
+		var v any
+		_ = json.Unmarshal(e.Value, &v)
+		out.Entries = append(out.Entries, dataEntry{Key: e.Key, Value: v, UpdatedAt: e.UpdatedAt.UTC().Format(time.RFC3339)})
+	}
+	return out, nil
+}
+
+// ClearData deletes the saved data of one of actor's artifacts.
+func (o Ops) ClearData(ctx context.Context, actor artifacts.Actor, slug string) error {
+	return notFound(o.Svc.ClearDataFor(ctx, actor, slug), slug)
 }
 
 func (o Ops) Update(ctx context.Context, actor artifacts.Actor, in UpdateIn) (artifacts.Info, error) {
 	info, err := o.Svc.UpdateAs(ctx, actor, true, in.Slug, artifacts.UpdateInput{
-		HTML: in.HTML, Title: in.Title, Public: in.Public, Password: in.Password, ExpiresInDays: in.ExpiresInDays,
+		HTML: in.HTML, Markdown: in.Markdown, Title: in.Title, Public: in.Public, Password: in.Password, ExpiresInDays: in.ExpiresInDays,
 		ShareHistory: in.ShareHistory, Description: in.Description,
 	})
 	return info, notFound(err, in.Slug)
@@ -61,11 +96,15 @@ func (o Ops) Get(ctx context.Context, actor artifacts.Actor, in GetIn) (GetOut, 
 	if err != nil || !actor.CanReadContent(a) {
 		return GetOut{}, notFound(store.ErrNotFound, in.Slug)
 	}
-	html, n, err := o.Svc.Store.HTML(ctx, in.Slug, in.Version)
+	doc, src, format, n, err := o.Svc.Document(ctx, a, in.Version)
 	if err != nil {
 		return GetOut{}, notFound(err, in.Slug)
 	}
-	return GetOut{Info: o.Svc.InfoOf(a), ShownVersion: n, HTML: string(html)}, nil
+	out := GetOut{Info: o.Svc.InfoOf(a), ShownVersion: n, HTML: string(doc)}
+	if format == store.FormatMarkdown {
+		out.Markdown = string(src)
+	}
+	return out, nil
 }
 
 func (o Ops) List(ctx context.Context, actor artifacts.Actor, query string) (ListOut, error) {

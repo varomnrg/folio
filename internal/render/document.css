@@ -1,0 +1,37 @@
+:root { color-scheme: light dark; --ink: #1a1a19; --muted: #6b6a66; --line: #e4e3df; --paper: #fdfdfb; --code: #f4f3ef; --link: #1a1a19; }
+@media (prefers-color-scheme: dark) {
+  :root { --ink: #ecebe7; --muted: #9c9b96; --line: #33332f; --paper: #161615; --code: #1f1f1d; --link: #ecebe7; }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink);
+  font: 17px/1.65 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+.doc { max-width: 68ch; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; overflow-wrap: break-word; }
+h1, h2, h3, h4, h5, h6 { line-height: 1.25; margin: 2em 0 0.6em; font-weight: 650; }
+h1 { font-size: 2em; margin-top: 0; letter-spacing: -0.01em; }
+h2 { font-size: 1.45em; padding-bottom: 0.25em; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.2em; }
+h4, h5, h6 { font-size: 1em; }
+p, ul, ol, blockquote, table, pre, dl { margin: 0 0 1.1em; }
+a { color: var(--link); text-underline-offset: 2px; }
+a:hover { text-decoration-thickness: 2px; }
+img { max-width: 100%; height: auto; }
+hr { border: 0; border-top: 1px solid var(--line); margin: 2.5em 0; }
+blockquote { margin-left: 0; padding: 0.1em 1em; border-left: 3px solid var(--line); color: var(--muted); }
+ul, ol { padding-left: 1.5em; }
+li + li { margin-top: 0.25em; }
+li > ul, li > ol { margin: 0.25em 0 0; }
+ul.contains-task-list, li.task-list-item { list-style: none; }
+ul:has(> li > input[type=checkbox]) { list-style: none; padding-left: 0.4em; }
+li > input[type=checkbox] { margin: 0 0.5em 0 0; vertical-align: -1px; }
+code, kbd, pre { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.86em; }
+:not(pre) > code { background: var(--code); padding: 0.12em 0.35em; border-radius: 5px; }
+pre { background: var(--code); padding: 0.9em 1.1em; border-radius: 8px; overflow-x: auto; line-height: 1.5; }
+pre code { background: none; padding: 0; font-size: 1em; }
+pre.chroma { background: var(--code) !important; }
+table { border-collapse: collapse; display: block; overflow-x: auto; max-width: 100%; font-size: 0.94em; }
+th, td { border: 1px solid var(--line); padding: 0.45em 0.8em; text-align: left; vertical-align: top; }
+th { font-weight: 650; background: var(--code); }
+del { color: var(--muted); }
+.footnotes { font-size: 0.9em; color: var(--muted); }
+@media (max-width: 640px) { body { font-size: 16px; } .doc { padding: 1.5rem 1rem 3rem; } h1 { font-size: 1.7em; } }

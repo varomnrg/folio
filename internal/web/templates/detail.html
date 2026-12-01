@@ -9,7 +9,7 @@
 {{if .A.Public}}<span class="badge public">{{template "icon" "globe"}}public</span>{{end}}
 {{if .A.HasPassword}}<span class="badge">{{template "icon" "lock"}}password</span>{{end}}
 {{if .A.Locked}}<span class="badge">{{template "icon" "lock"}}made private by you</span>{{end}}
-{{if .Readable}}<div class="actions"><a class="button" href="/a/{{.A.Slug}}/">{{template "icon" "external-link"}}Open</a></div>{{end}}
+{{if .Readable}}<div class="actions">{{template "downloads" .A}}<a class="button" href="/a/{{.A.Slug}}/">{{template "icon" "external-link"}}Open</a></div>{{end}}
 </div>
 
 {{if .Member}}
@@ -96,6 +96,7 @@
 {{template "versions" .}}
 </ui-tabs-panel>
 </ui-tabs>
+{{template "datazone" .}}
 {{end}}
 
 {{template "deletezone" (dict "A" .A "ConfirmDelete" .ConfirmDelete "Count" .VersionCount "Action" (printf "/api/artifacts/%s" .A.Slug) "Back" (printf "/manage/%s" .A.Slug))}}

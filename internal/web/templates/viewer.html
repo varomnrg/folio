@@ -21,6 +21,8 @@
 <p class="muted small">v{{.Version}} · updated {{date .Updated}} UTC</p>
 {{if .PublicVersions}}<p class="muted small">Versions:</p><ul class="plain">{{range .PublicVersions}}<li><a href="/a/{{$.Slug}}/{{if ne .N $.Current}}v/{{.N}}/{{end}}">v{{.N}}{{if eq .N $.Current}} (current){{end}}</a></li>{{end}}</ul>{{end}}
 <a href="raw" target="_blank" rel="noopener">Open full page</a>
+<a href="download" download>Download{{if .Markdown}} (.html){{end}}</a>
+{{if .Markdown}}<a href="/a/{{.Slug}}/download.md" download>Download Markdown (.md)</a>{{end}}
 {{if .Private}}<a href="/">Dashboard</a>{{end}}
 </div></details>
 </header>

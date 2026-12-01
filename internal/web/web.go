@@ -60,6 +60,7 @@ var templates = template.Must(template.New("").Funcs(template.FuncMap{
 type App struct {
 	Svc            *artifacts.Service
 	UnlockKey      []byte
+	DataKey        []byte // signs saved-data keys
 	Log            *slog.Logger
 	MCP            http.Handler // nil disables /mcp
 	MemberMCP      http.Handler // nil disables the public /mcp
@@ -68,6 +69,7 @@ type App struct {
 	Accounts       *members.Accounts
 	PublicIPHeader string
 	limiter        *limiter
+	dataLimits     *artifacts.Limiter
 	publicSecure   bool // the public site is https (set by PublicHandler)
 }
 
@@ -77,8 +79,12 @@ func NewApp(ctx context.Context, svc *artifacts.Service, acc *members.Accounts, 
 	if err != nil {
 		return nil, err
 	}
-	return &App{Svc: svc, Accounts: acc, UnlockKey: key, Log: log, MCP: mcpHandler, MemberMCP: memberMCP, PublicIPHeader: publicIPHeader,
-		limiter: newLimiter(10, time.Minute)}, nil
+	dataKey, err := svc.Store.Secret(ctx, "data_key")
+	if err != nil {
+		return nil, err
+	}
+	return &App{Svc: svc, Accounts: acc, UnlockKey: key, DataKey: dataKey, Log: log, MCP: mcpHandler, MemberMCP: memberMCP, PublicIPHeader: publicIPHeader,
+		limiter: newLimiter(10, time.Minute), dataLimits: &artifacts.Limiter{Max: 60, Window: time.Minute, Now: svc.Now}}, nil
 }
 
 func (a *App) membersOn() bool { return a.Accounts.Enabled() }
@@ -114,6 +120,7 @@ func (a *App) PublicHandler(baseURL string) http.Handler {
 	mux.HandleFunc("GET /a/{slug}/raw", func(w http.ResponseWriter, r *http.Request) { a.view(w, r, s, 0, true) })
 	mux.HandleFunc("POST /a/{slug}/unlock", func(w http.ResponseWriter, r *http.Request) { a.unlock(w, r, s) })
 	mux.HandleFunc("GET /a/{slug}", redirectSlash)
+	a.contentRoutes(mux, s)
 	if a.membersOn() {
 		// Versions on the public site: owners, and recipients the owner allowed (accessFor decides).
 		mux.HandleFunc("GET /a/{slug}/v/{n}/{$}", func(w http.ResponseWriter, r *http.Request) { a.viewVersion(w, r, s, false) })
@@ -137,6 +144,7 @@ func (a *App) PrivateHandler(baseURL string) http.Handler {
 	mux.HandleFunc("GET /a/{slug}/v/{n}/raw", func(w http.ResponseWriter, r *http.Request) { a.viewVersion(w, r, s, true) })
 	mux.HandleFunc("POST /a/{slug}/unlock", func(w http.ResponseWriter, r *http.Request) { a.unlock(w, r, s) })
 	mux.HandleFunc("GET /a/{slug}", redirectSlash)
+	a.contentRoutes(mux, s)
 	d := &dashboard{app: a, origin: baseURL}
 	mux.HandleFunc("GET /{$}", d.index)
 	mux.HandleFunc("GET /manage/{slug}", d.detail)
@@ -287,7 +295,7 @@ func (a *App) view(w http.ResponseWriter, r *http.Request, s surface, n int, raw
 		a.lockPage(w, s, art, "", http.StatusUnauthorized)
 		return
 	}
-	html, shown, err := a.Svc.Store.HTML(r.Context(), art.Slug, n)
+	html, _, format, shown, err := a.Svc.Document(r.Context(), art, n)
 	if err != nil {
 		a.notFoundFor(w, s)
 		return
@@ -300,12 +308,17 @@ func (a *App) view(w http.ResponseWriter, r *http.Request, s surface, n int, raw
 		h.Set("Content-Type", "text/html; charset=utf-8")
 		h.Set("Content-Security-Policy", rawCSP)
 		h.Set("Cache-Control", "private, no-store")
+		if format == store.FormatHTML {
+			user, write := a.dataWriter(r, s, art, acc)
+			html = withDataScript(html, a.dataEndpoint(r, s, art.Slug), a.mintDataKey(art.Slug, write, user), write)
+		}
 		w.Write(html)
 		return
 	}
 	data := map[string]any{
 		"Title": art.Title, "Heading": art.Title, "Slug": art.Slug, "Version": shown, "Current": art.CurrentVer,
 		"Sandbox": sandboxFlags, "Private": !s.public, "Owner": art.OwnerHandle, "Updated": art.UpdatedAt,
+		"Markdown": format == store.FormatMarkdown,
 	}
 	// Who is credited in the bar: "Shared by" when it reached the viewer through a share, "by" for
 	// another user's page, nothing for your own.

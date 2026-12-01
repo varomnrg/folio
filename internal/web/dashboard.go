@@ -125,8 +125,13 @@ func (d *dashboard) detail(w http.ResponseWriter, r *http.Request) {
 		if !artifacts.Operator.CanReadContent(art) {
 			data["Versions"] = nil
 		}
-	} else if d.app.membersOn() {
-		data["Shares"], _ = d.app.Svc.Store.SharesOf(r.Context(), art.Slug)
+	} else {
+		if d.app.membersOn() {
+			data["Shares"], _ = d.app.Svc.Store.SharesOf(r.Context(), art.Slug)
+		}
+		// Saved data: only for the operator's own artifacts (D29).
+		data["Data"], _ = d.app.Svc.DataFor(r.Context(), artifacts.Operator, art.Slug)
+		data["DataAction"] = "/api/artifacts/" + art.Slug
 	}
 	d.app.privatePage(w, http.StatusOK, "detail", data)
 }
@@ -146,6 +151,13 @@ func (d *dashboard) action(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.PostFormValue("action") {
+	case "clear-data":
+		if err := d.app.Svc.ClearDataFor(r.Context(), artifacts.Operator, slug); err != nil {
+			d.app.notFound(w)
+			return
+		}
+		http.Redirect(w, r, "/manage/"+slug, http.StatusSeeOther)
+		return
 	case "publish":
 		in.Public = &t
 	case "unpublish":

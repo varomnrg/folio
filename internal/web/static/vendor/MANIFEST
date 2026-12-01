@@ -6,6 +6,7 @@ lucide-static@1.84.0 sha512-nr7xSL04HGusrhcIsFeUrPN0uGQ0ZJFx3oTBZStMBSjszS0xOtI/
 5d93ee62680bbec1abc5405c2658311f9396f6f9a821ef8551ec463887e600d4  ./fonts/GeistMono-Variable.woff2
 23425b69db5191cd7ec2db952dd4fc322408d0744097e5f5b79472fa7a3345d3  ./icons/check.svg
 c448261e53c5ce75a4be123bce1f4d258304df551a923be91166c1b909776d5b  ./icons/copy.svg
+d8918f88589bffa2d74d5ed0120fbf95dde9f946b499ed14c69793bcf58a351a  ./icons/download.svg
 4969a2ac2e1b5e390f943d7ea796b272a12b4933b10cced91f4373a9ad907f3e  ./icons/ellipsis.svg
 ca7d1e2959a7cfe6ee44b39d706c076c56d3ebccc0d03b98d31a5d5a9ab3986b  ./icons/external-link.svg
 1245486310fd5d57c9862db041dfb8d4262d73f47fdad23cadc71560b50ffa6d  ./icons/globe.svg

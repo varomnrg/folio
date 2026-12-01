@@ -251,6 +251,9 @@
   .side.w95 { width: 9.5rem; } .side.w11 { width: 11rem; }
   .side.w8, .side.w85, .side.w95, .side.w11, .side.w7 { justify-content: flex-end; }
   .menu .theme-label { padding: 2px 8px; }
+  .data-list dd code { white-space: pre-wrap; word-break: break-all; font-size: 0.78rem; }
+  .data-list { max-height: 20rem; overflow: auto; }
+  .format-choice { display: flex; gap: var(--s4); font-size: 0.85rem; }
 
   /* ---- Phone ---- */
   @media (max-width: 640px) {
@@ -288,5 +291,6 @@
   .i-x { --i: url("vendor/icons/x.svg"); }
   .i-mail { --i: url("vendor/icons/mail.svg"); }
   .i-info { --i: url("vendor/icons/info.svg"); }
+  .i-download { --i: url("vendor/icons/download.svg"); }
   .i-plus { --i: url("vendor/icons/plus.svg"); }
 }

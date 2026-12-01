@@ -65,6 +65,8 @@ func routes(svc *artifacts.Service, acc *members.Accounts, maxBody int64, auth a
 	mux.HandleFunc("GET /api/v1/artifacts/{slug}", h.wrap(false, h.get))
 	mux.HandleFunc("PATCH /api/v1/artifacts/{slug}", h.wrap(true, h.update))
 	mux.HandleFunc("DELETE /api/v1/artifacts/{slug}", h.wrap(true, h.delete))
+	mux.HandleFunc("GET /api/v1/artifacts/{slug}/data", h.wrap(false, h.data))
+	mux.HandleFunc("DELETE /api/v1/artifacts/{slug}/data", h.wrap(true, h.clearData))
 	if acc.Enabled() {
 		mux.HandleFunc("GET /api/v1/artifacts/{slug}/shares", h.wrap(false, h.shares))
 		mux.HandleFunc("POST /api/v1/artifacts/{slug}/shares", h.wrap(true, h.share))
@@ -212,6 +214,16 @@ func (h *handler) share(w http.ResponseWriter, r *http.Request, actor artifacts.
 func (h *handler) unshare(w http.ResponseWriter, r *http.Request, actor artifacts.Actor, _ string) {
 	out, err := h.ops.Unshare(r.Context(), actor, r.PathValue("slug"), r.PathValue("email"))
 	respond(w, http.StatusOK, out, err)
+}
+
+func (h *handler) data(w http.ResponseWriter, r *http.Request, actor artifacts.Actor, _ string) {
+	out, err := h.ops.Data(r.Context(), actor, r.PathValue("slug"))
+	respond(w, http.StatusOK, out, err)
+}
+
+func (h *handler) clearData(w http.ResponseWriter, r *http.Request, actor artifacts.Actor, _ string) {
+	err := h.ops.ClearData(r.Context(), actor, r.PathValue("slug"))
+	respond(w, http.StatusOK, map[string]bool{"cleared": true}, err)
 }
 
 func respond(w http.ResponseWriter, status int, v any, err error) {

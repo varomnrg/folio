@@ -20,6 +20,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/varomnrg/folio/internal/api"
 	"github.com/varomnrg/folio/internal/artifacts"
 	"github.com/varomnrg/folio/internal/config"
 	"github.com/varomnrg/folio/internal/mail"
@@ -119,6 +120,10 @@ func newEnvWith(t *testing.T, o envOptions) *env {
 	app, err := web.NewApp(context.Background(), e.svc, e.acc, mcpserver.Handler(e.svc, e.acc, token, 16<<20), memberMCP, "", log)
 	if err != nil {
 		t.Fatal(err)
+	}
+	app.API = api.Private(e.svc, e.acc, token, 16<<20)
+	if e.acc.Enabled() {
+		app.MemberAPI = api.Public(e.svc, e.acc, 16<<20)
 	}
 	privateH, publicH = app.PrivateHandler(e.private.URL), app.PublicHandler(e.public.URL)
 	return e
@@ -463,7 +468,7 @@ func TestS12_MCPTokenRequired(t *testing.T) {
 		}
 	}
 	tools, err := e.client().ListTools(context.Background(), nil)
-	if err != nil || len(tools.Tools) != 9 {
+	if err != nil || len(tools.Tools) != 10 {
 		t.Fatalf("tools: %v %v", err, tools)
 	}
 

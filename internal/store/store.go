@@ -42,6 +42,20 @@ type Artifact struct {
 	OperatorLocked bool
 	ShareHistory   bool
 	Description    string // optional, for link previews
+	Format         string // of the current version: FormatHTML or FormatMarkdown
+}
+
+// Content formats of a version.
+const (
+	FormatHTML     = "html"
+	FormatMarkdown = "markdown"
+)
+
+func formatOr(f string) string {
+	if f == FormatMarkdown {
+		return f
+	}
+	return FormatHTML
 }
 
 // HasPassword reports whether viewing needs a password.
@@ -130,9 +144,12 @@ func (s *Store) migrate() error {
 }
 
 // UnlockKey returns the HMAC key for unlock cookies, creating it on first use.
-func (s *Store) UnlockKey(ctx context.Context) ([]byte, error) {
+func (s *Store) UnlockKey(ctx context.Context) ([]byte, error) { return s.Secret(ctx, "unlock_key") }
+
+// Secret returns the random 32-byte server secret called name, creating it on first use.
+func (s *Store) Secret(ctx context.Context, name string) ([]byte, error) {
 	var key []byte
-	err := s.db.QueryRowContext(ctx, "SELECT value FROM settings WHERE key = 'unlock_key'").Scan(&key)
+	err := s.db.QueryRowContext(ctx, "SELECT value FROM settings WHERE key = ?", name).Scan(&key)
 	if err == nil {
 		return key, nil
 	}
@@ -143,7 +160,7 @@ func (s *Store) UnlockKey(ctx context.Context) ([]byte, error) {
 	if _, err := rand.Read(key); err != nil {
 		return nil, err
 	}
-	if _, err := s.db.ExecContext(ctx, "INSERT INTO settings(key, value) VALUES ('unlock_key', ?)", key); err != nil {
+	if _, err := s.db.ExecContext(ctx, "INSERT INTO settings(key, value) VALUES (?, ?)", name, key); err != nil {
 		return nil, err
 	}
 	return key, nil
@@ -152,7 +169,8 @@ func (s *Store) UnlockKey(ctx context.Context) ([]byte, error) {
 // CreateInput describes a new artifact.
 type CreateInput struct {
 	Title        string
-	HTML         []byte
+	HTML         []byte // the stored body: HTML, or Markdown source when Format is FormatMarkdown
+	Format       string
 	Slug         string // requested; empty means derive from Title
 	Public       bool
 	PasswordHash string
@@ -226,7 +244,7 @@ func (s *Store) Create(ctx context.Context, in CreateInput) (Artifact, error) {
 	if err != nil {
 		return Artifact{}, err
 	}
-	if _, err := tx.ExecContext(ctx, "INSERT INTO versions(slug, n, html, created_at) VALUES (?, 1, ?, ?)", slug, in.HTML, now); err != nil {
+	if _, err := tx.ExecContext(ctx, "INSERT INTO versions(slug, n, html, format, created_at) VALUES (?, 1, ?, ?, ?)", slug, in.HTML, formatOr(in.Format), now); err != nil {
 		return Artifact{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -238,6 +256,7 @@ func (s *Store) Create(ctx context.Context, in CreateInput) (Artifact, error) {
 // UpdateInput changes an artifact; nil fields are left alone.
 type UpdateInput struct {
 	HTML         []byte // nil keeps the current version
+	Format       string // of HTML
 	Title        *string
 	Public       *bool
 	PasswordHash *string    // "" clears the password
@@ -281,7 +300,7 @@ func (s *Store) Update(ctx context.Context, slug string, in UpdateInput) (Artifa
 		}
 	}
 	if in.HTML != nil {
-		if err := exec("INSERT INTO versions(slug, n, html, created_at) VALUES (?, ?, ?, ?)", slug, cur+1, in.HTML, now); err != nil {
+		if err := exec("INSERT INTO versions(slug, n, html, format, created_at) VALUES (?, ?, ?, ?, ?)", slug, cur+1, in.HTML, formatOr(in.Format), now); err != nil {
 			return Artifact{}, err
 		}
 		if err := exec("UPDATE artifacts SET current_ver = ?, size_bytes = size_bytes + ? WHERE slug = ?", cur+1, len(in.HTML), slug); err != nil {
@@ -334,7 +353,8 @@ func (s *Store) Update(ctx context.Context, slug string, in UpdateInput) (Artifa
 }
 
 const columns = "a.slug, a.title, a.public, coalesce(a.password_hash, ''), a.session_epoch, coalesce(a.expires_at, 0), a.current_ver, a.size_bytes, a.created_at, a.updated_at, " +
-	"coalesce(a.owner_id, 0), coalesce(u.handle, ''), (a.owner_id IS NULL OR u.status = 'active'), a.operator_locked, a.share_history, coalesce(a.description, '')"
+	"coalesce(a.owner_id, 0), coalesce(u.handle, ''), (a.owner_id IS NULL OR u.status = 'active'), a.operator_locked, a.share_history, coalesce(a.description, ''), " +
+	"coalesce((SELECT v.format FROM versions v WHERE v.slug = a.slug AND v.n = a.current_ver), 'html')"
 
 const from = " FROM artifacts a LEFT JOIN users u ON u.id = a.owner_id"
 
@@ -342,7 +362,7 @@ func scan(row interface{ Scan(...any) error }) (Artifact, error) {
 	var a Artifact
 	var exp, created, updated int64
 	err := row.Scan(&a.Slug, &a.Title, &a.Public, &a.PasswordHash, &a.SessionEpoch, &exp, &a.CurrentVer, &a.SizeBytes, &created, &updated,
-		&a.OwnerID, &a.OwnerHandle, &a.OwnerActive, &a.OperatorLocked, &a.ShareHistory, &a.Description)
+		&a.OwnerID, &a.OwnerHandle, &a.OwnerActive, &a.OperatorLocked, &a.ShareHistory, &a.Description, &a.Format)
 	if err != nil {
 		return Artifact{}, err
 	}
@@ -390,21 +410,35 @@ func (s *Store) List(ctx context.Context, query string, owner int64) ([]Artifact
 	return out, rows.Err()
 }
 
-// HTML returns version n of slug; n <= 0 means the current version.
+// HTML returns the stored body of version n of slug; n <= 0 means the current version. For a
+// Markdown version it is the source; use Body for the format.
 func (s *Store) HTML(ctx context.Context, slug string, n int) ([]byte, int, error) {
+	b, err := s.Body(ctx, slug, n)
+	return b.Data, b.N, err
+}
+
+// Body is one stored version.
+type Body struct {
+	Data   []byte
+	Format string
+	N      int
+}
+
+// Body returns version n of slug (n <= 0: current) with its format.
+func (s *Store) Body(ctx context.Context, slug string, n int) (Body, error) {
 	if n <= 0 {
 		a, err := s.Get(ctx, slug)
 		if err != nil {
-			return nil, 0, err
+			return Body{}, err
 		}
 		n = a.CurrentVer
 	}
-	var html []byte
-	err := s.db.QueryRowContext(ctx, "SELECT html FROM versions WHERE slug = ? AND n = ?", slug, n).Scan(&html)
+	b := Body{N: n}
+	err := s.db.QueryRowContext(ctx, "SELECT html, format FROM versions WHERE slug = ? AND n = ?", slug, n).Scan(&b.Data, &b.Format)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, 0, ErrNotFound
+		return Body{}, ErrNotFound
 	}
-	return html, n, err
+	return b, err
 }
 
 // Versions lists slug's versions, newest first.

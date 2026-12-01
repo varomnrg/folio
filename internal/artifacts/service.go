@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/varomnrg/folio/internal/password"
+	"github.com/varomnrg/folio/internal/render"
 	"github.com/varomnrg/folio/internal/store"
 )
 
@@ -43,6 +44,7 @@ type Info struct {
 	Locked       bool   `json:"locked_private,omitempty"`
 	ShareHistory bool   `json:"share_history,omitempty"`
 	Description  string `json:"description,omitempty"`
+	Format       string `json:"format"` // "html" or "markdown"
 }
 
 // InfoOf converts store metadata to Info.
@@ -54,7 +56,10 @@ func (s *Service) InfoOf(a store.Artifact) Info {
 		UpdatedAt: a.UpdatedAt.UTC().Format(time.RFC3339),
 		Expired:   a.Expired(s.Now()),
 		Owner:     a.OwnerHandle, Locked: a.OperatorLocked, ShareHistory: a.ShareHistory,
-		Description: a.Description,
+		Description: a.Description, Format: a.Format,
+	}
+	if i.Format == "" {
+		i.Format = store.FormatHTML
 	}
 	if a.Public && s.PublicBase != "" {
 		i.PublicURL = s.PublicBase + "/a/" + a.Slug + "/"
@@ -65,17 +70,52 @@ func (s *Service) InfoOf(a store.Artifact) Info {
 	return i
 }
 
-func (s *Service) checkHTML(html string) error {
-	if strings.TrimSpace(html) == "" {
-		return errors.New("html is empty")
+func (s *Service) checkHTML(html string) error { return s.checkBody("html", html) }
+
+func (s *Service) checkBody(name, body string) error {
+	if strings.TrimSpace(body) == "" {
+		return fmt.Errorf("%s is empty", name)
 	}
-	if int64(len(html)) > s.MaxBytes {
-		return fmt.Errorf("html is %d bytes; the limit is %d", len(html), s.MaxBytes)
+	if int64(len(body)) > s.MaxBytes {
+		return fmt.Errorf("%s is %d bytes; the limit is %d", name, len(body), s.MaxBytes)
 	}
-	if !utf8.ValidString(html) {
-		return errors.New("html must be UTF-8 text")
+	if !utf8.ValidString(body) {
+		return fmt.Errorf("%s must be UTF-8 text", name)
 	}
 	return nil
+}
+
+// body picks the content of a publish or update: exactly one of html and markdown. It returns the
+// stored bytes and format; ok is false when neither is given.
+func (s *Service) body(html, markdown *string) (data []byte, format string, ok bool, err error) {
+	switch {
+	case html != nil && markdown != nil:
+		return nil, "", false, errors.New("give html or markdown, not both")
+	case markdown != nil:
+		if err := s.checkBody("markdown", *markdown); err != nil {
+			return nil, "", false, err
+		}
+		return []byte(*markdown), store.FormatMarkdown, true, nil
+	case html != nil:
+		if err := s.checkHTML(*html); err != nil {
+			return nil, "", false, err
+		}
+		return []byte(*html), store.FormatHTML, true, nil
+	}
+	return nil, "", false, nil
+}
+
+// Document returns version n (0: current) of slug as a servable HTML document: stored HTML as-is,
+// Markdown rendered. source is the stored body, format its format.
+func (s *Service) Document(ctx context.Context, a store.Artifact, n int) (doc, source []byte, format string, shown int, err error) {
+	b, err := s.Store.Body(ctx, a.Slug, n)
+	if err != nil {
+		return nil, nil, "", 0, err
+	}
+	if b.Format == store.FormatMarkdown {
+		return render.Document(a.Title, b.Data), b.Data, b.Format, b.N, nil
+	}
+	return b.Data, b.Data, store.FormatHTML, b.N, nil
 }
 
 func (s *Service) expiry(days int) (time.Time, error) {
@@ -111,8 +151,9 @@ func checkDescription(d string) (string, error) {
 
 // PublishInput creates an artifact.
 type PublishInput struct {
-	Title         string
+	Title         string // optional for Markdown: defaults to the first # heading
 	HTML          string
+	Markdown      string // instead of HTML
 	Slug          string
 	Public        bool
 	Password      string
@@ -126,11 +167,22 @@ func (s *Service) Publish(ctx context.Context, in PublishInput) (Info, error) {
 }
 
 func (s *Service) publish(ctx context.Context, in PublishInput, owner, quota int64) (Info, error) {
-	title, err := checkTitle(in.Title)
+	var htmlIn, mdIn *string
+	if in.Markdown != "" {
+		mdIn = &in.Markdown
+	}
+	if in.HTML != "" || mdIn == nil {
+		htmlIn = &in.HTML
+	}
+	data, format, _, err := s.body(htmlIn, mdIn)
 	if err != nil {
 		return Info{}, err
 	}
-	if err := s.checkHTML(in.HTML); err != nil {
+	if strings.TrimSpace(in.Title) == "" && format == store.FormatMarkdown {
+		in.Title = render.Title(data)
+	}
+	title, err := checkTitle(in.Title)
+	if err != nil {
 		return Info{}, err
 	}
 	exp, err := s.expiry(in.ExpiresInDays)
@@ -148,7 +200,7 @@ func (s *Service) publish(ctx context.Context, in PublishInput, owner, quota int
 		}
 	}
 	a, err := s.Store.Create(ctx, store.CreateInput{
-		Title: title, HTML: []byte(in.HTML), Slug: in.Slug, Public: in.Public,
+		Title: title, HTML: data, Format: format, Slug: in.Slug, Public: in.Public,
 		PasswordHash: hash, ExpiresAt: exp, OwnerID: owner, QuotaBytes: quota, Description: desc,
 	})
 	if err != nil {
@@ -160,6 +212,7 @@ func (s *Service) publish(ctx context.Context, in PublishInput, owner, quota int
 // UpdateInput changes an artifact; nil fields are unchanged.
 type UpdateInput struct {
 	HTML          *string
+	Markdown      *string // instead of HTML
 	Title         *string
 	Public        *bool
 	Password      *string // "" clears
@@ -172,11 +225,12 @@ type UpdateInput struct {
 // Update applies in and returns the new info.
 func (s *Service) Update(ctx context.Context, slug string, in UpdateInput) (Info, error) {
 	var u store.UpdateInput
-	if in.HTML != nil {
-		if err := s.checkHTML(*in.HTML); err != nil {
-			return Info{}, err
-		}
-		u.HTML = []byte(*in.HTML)
+	data, format, ok, err := s.body(in.HTML, in.Markdown)
+	if err != nil {
+		return Info{}, err
+	}
+	if ok {
+		u.HTML, u.Format = data, format
 	}
 	if in.Title != nil {
 		t, err := checkTitle(*in.Title)

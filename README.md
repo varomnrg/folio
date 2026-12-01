@@ -81,7 +81,7 @@ or call the dashboard.
 ## MCP tools
 
 Operator (`/mcp` on the private site): `publish_artifact`, `update_artifact`, `get_artifact`,
-`list_artifacts`, `delete_artifact`; with email configured also `share_artifact`,
+`list_artifacts`, `delete_artifact`, `get_artifact_data`; with email configured also `share_artifact`,
 `unshare_artifact`, `list_shares` and `list_members`.
 
 Members (`/mcp` on the public site, with an agent token from `/me/tokens`): the same artifact and
@@ -97,10 +97,12 @@ token is the operator token; on the public site it is a member's agent token. Re
 | Method and path | Same as MCP tool |
 |---|---|
 | `GET /api/v1/artifacts?q=` | `list_artifacts` |
-| `POST /api/v1/artifacts` | `publish_artifact` (`title`, `html`, `slug`, `public`, `password`, `expires_in_days`, `description`) |
+| `POST /api/v1/artifacts` | `publish_artifact` (`title`, `html` or `markdown`, `slug`, `public`, `password`, `expires_in_days`, `description`) |
 | `GET /api/v1/artifacts/{slug}?version=` | `get_artifact` |
 | `PATCH /api/v1/artifacts/{slug}` | `update_artifact` (any of the fields above, plus `share_history`) |
 | `DELETE /api/v1/artifacts/{slug}` | `delete_artifact` |
+| `GET /api/v1/artifacts/{slug}/data` | `get_artifact_data` |
+| `DELETE /api/v1/artifacts/{slug}/data` | clears saved data |
 | `GET /api/v1/artifacts/{slug}/shares` | `list_shares` |
 | `POST /api/v1/artifacts/{slug}/shares` (`{"email"}`) | `share_artifact` |
 | `DELETE /api/v1/artifacts/{slug}/shares/{email}` | `unshare_artifact` |
@@ -124,11 +126,52 @@ folio list [QUERY]
 folio get SLUG [--html]
 folio delete SLUG [--yes]
 folio share SLUG EMAIL | unshare SLUG EMAIL | shares SLUG
+folio publish notes.md           # .md and .markdown files are Markdown; --markdown for stdin
+folio data SLUG [--clear]        # saved data of one of your artifacts
 ```
 
 Credentials come from `FOLIO_URL` and `FOLIO_TOKEN` when set, else from `folio login`. Use the
 private site URL with the operator token, or the public site URL with an agent token. Every command
 takes `--json`. `publish` prints the link; the title defaults to the page's `<title>`.
+
+## Markdown and download
+
+Agents (`markdown` instead of `html`), the API, the CLI (`.md` files) and the web publish form can
+publish Markdown. folio stores the source and renders it on the server as a readable document:
+GitHub-flavoured Markdown (tables, task lists, strikethrough, autolinks, footnotes), code coloured
+without scripts, light and dark. Raw HTML inside Markdown is shown as text, never run; publish HTML
+when you need it. The title defaults to the first `# heading`.
+
+Anyone who can view an artifact can download it as one file: `/a/<slug>/download` (`<slug>.html`;
+Markdown rendered) and, for Markdown, `/a/<slug>/download.md` (the source). Downloads follow the
+same access rules as viewing and never contain saved data.
+
+## Saved data
+
+An HTML artifact's scripts can keep small JSON values on folio, so a checklist or form remembers
+what was entered:
+
+```js
+if (window.folio) {
+  await folio.data.set("ticks", [1, 3]);
+  const ticks = await folio.data.get("ticks");   // null when unset
+  const everything = await folio.data.all();       // { key: value, ... }
+  await folio.data.delete("ticks");
+  folio.data.canWrite;                             // false for read-only viewers
+}
+```
+
+- One shared copy per artifact, for all its versions. At most 200 keys, 16 KB per value and 64 KB
+  in total; 60 writes a minute per person and artifact.
+- **Who can write:** the artifact's owner and signed-in people it is shared with. Everyone else who
+  can view it (public visitors) can only read. Unsharing, disabling the owner or deleting the
+  artifact ends writing at once.
+- **How:** folio adds a small script and a key to the page when it is served. The key works for that
+  one artifact only, expires after 12 hours, and is checked again on every request; the page still
+  runs in a sandbox and never sees cookies. Downloads and Markdown documents carry neither.
+- Owners see and clear it on the artifact's page; agents read it with `get_artifact_data`
+  (`GET /api/v1/artifacts/{slug}/data`, `folio data SLUG`). Agents read but do not write it.
+- The operator never sees a member's saved data.
 
 ## Link previews
 

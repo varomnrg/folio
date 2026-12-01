@@ -46,18 +46,20 @@ type client struct {
 const usage = `usage: folio [serve | <command>]
 
 commands:
-  publish FILE|-  [--slug s] [--title t] [--public] [--password p] [--expires 7d] [--description d]
-  update SLUG [FILE|-] [--title t] [--public=bool] [--password p] [--expires 7d] [--description d]
+  publish FILE|-  [--slug s] [--title t] [--public] [--password p] [--expires 7d] [--description d] [--markdown]
+  update SLUG [FILE|-] [--title t] [--public=bool] [--password p] [--expires 7d] [--description d] [--markdown]
   list [QUERY]
   get SLUG [--html] [--version n]
   delete SLUG [--yes]
   share SLUG EMAIL
   unshare SLUG EMAIL
   shares SLUG
+  data SLUG [--clear]
   login
   version
 
-Every command accepts --json. Credentials: FOLIO_URL and FOLIO_TOKEN, or "folio login".`
+Every command accepts --json. .md and .markdown files are published as Markdown (--markdown for
+stdin). Credentials: FOLIO_URL and FOLIO_TOKEN, or "folio login".`
 
 func (c *client) run(args []string) error {
 	if len(args) == 0 {
@@ -80,7 +82,7 @@ func (c *client) run(args []string) error {
 	var f struct {
 		slug, title, password, expires, description string
 		public                                      string
-		html, yes                                   bool
+		html, yes, markdown, clear                  bool
 		version                                     int
 	}
 	switch cmd {
@@ -89,6 +91,7 @@ func (c *client) run(args []string) error {
 		fs.StringVar(&f.password, "password", "", "password viewers must enter (update: empty removes it)")
 		fs.StringVar(&f.expires, "expires", "", "lifetime, e.g. 7d (update: 0 removes it)")
 		fs.StringVar(&f.description, "description", "", "short description for link previews")
+		fs.BoolVar(&f.markdown, "markdown", false, "the input is Markdown (automatic for .md files)")
 		if cmd == "publish" {
 			fs.StringVar(&f.slug, "slug", "", "readable slug")
 			fs.BoolFunc("public", "make it public", func(s string) error { f.public = "true"; return nil })
@@ -100,6 +103,8 @@ func (c *client) run(args []string) error {
 		fs.IntVar(&f.version, "version", 0, "version number")
 	case "delete":
 		fs.BoolVar(&f.yes, "yes", false, "do not ask")
+	case "data":
+		fs.BoolVar(&f.clear, "clear", false, "delete all saved data")
 	case "list", "share", "unshare", "shares":
 	default:
 		return fmt.Errorf("unknown command %q\n%s", cmd, usage)
@@ -127,13 +132,21 @@ func (c *client) run(args []string) error {
 		if err != nil {
 			return err
 		}
-		title := f.title
-		if title == "" {
-			if title = htmlTitle(html); title == "" {
-				return errors.New("no title: pass --title or give the page a <title>")
+		body := map[string]any{}
+		if f.markdown || isMarkdown(pos[0]) {
+			body["markdown"] = html // title defaults to the first # heading on the server
+			if f.title != "" {
+				body["title"] = f.title
 			}
+		} else {
+			title := f.title
+			if title == "" {
+				if title = htmlTitle(html); title == "" {
+					return errors.New("no title: pass --title or give the page a <title>")
+				}
+			}
+			body["title"], body["html"] = title, html
 		}
-		body := map[string]any{"title": title, "html": html}
 		if f.slug != "" {
 			body["slug"] = f.slug
 		}
@@ -162,7 +175,11 @@ func (c *client) run(args []string) error {
 		}
 		body := map[string]any{}
 		if len(pos) == 2 {
-			if body["html"], err = c.readInput(pos[1]); err != nil {
+			field := "html"
+			if f.markdown || isMarkdown(pos[1]) {
+				field = "markdown"
+			}
+			if body[field], err = c.readInput(pos[1]); err != nil {
 				return err
 			}
 		}
@@ -269,6 +286,34 @@ func (c *client) run(args []string) error {
 			return err
 		}
 		return c.show(out, func() string { return cmd + "d " + pos[0] + " with " + pos[1] })
+	case "data":
+		if len(pos) != 1 {
+			return errors.New("usage: folio data SLUG [--clear]")
+		}
+		path := "/api/v1/artifacts/" + url.PathEscape(pos[0]) + "/data"
+		if f.clear {
+			var out map[string]any
+			if err := api("DELETE", path, nil, &out); err != nil {
+				return err
+			}
+			return c.show(out, func() string { return "cleared saved data of " + pos[0] })
+		}
+		var out struct {
+			Entries []struct {
+				Key   string          `json:"key"`
+				Value json.RawMessage `json:"value"`
+			} `json:"entries"`
+		}
+		if err := api("GET", path, nil, &out); err != nil {
+			return err
+		}
+		return c.show(out, func() string {
+			var b strings.Builder
+			for _, e := range out.Entries {
+				fmt.Fprintf(&b, "%s\t%s\n", e.Key, e.Value)
+			}
+			return strings.TrimRight(b.String(), "\n")
+		})
 	case "shares":
 		if len(pos) != 1 {
 			return errors.New("usage: folio shares SLUG")
@@ -378,6 +423,11 @@ func days(s string) (int, error) {
 		return 0, errors.New("--expires is a number of days, like 7d")
 	}
 	return n, nil
+}
+
+func isMarkdown(name string) bool {
+	n := strings.ToLower(name)
+	return strings.HasSuffix(n, ".md") || strings.HasSuffix(n, ".markdown")
 }
 
 func (c *client) readInput(name string) (string, error) {

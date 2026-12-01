@@ -118,6 +118,31 @@ func (s *Service) OperatorModerate(ctx context.Context, slug string, lock bool) 
 	return err
 }
 
+// DataFor returns the saved data of an artifact actor owns. Saved data is content that only the
+// owner manages: the operator never gets a member's, even of a public artifact (D29).
+func (s *Service) DataFor(ctx context.Context, actor Actor, slug string) ([]store.DataEntry, error) {
+	art, err := s.Store.Get(ctx, slug)
+	if err != nil {
+		return nil, err
+	}
+	if !actor.Owns(art) {
+		return nil, ErrNotOwner
+	}
+	return s.Store.Data(ctx, slug)
+}
+
+// ClearDataFor deletes all saved data of an artifact actor owns.
+func (s *Service) ClearDataFor(ctx context.Context, actor Actor, slug string) error {
+	art, err := s.Store.Get(ctx, slug)
+	if err != nil {
+		return err
+	}
+	if !actor.Owns(art) {
+		return ErrNotOwner
+	}
+	return s.Store.ClearData(ctx, slug)
+}
+
 // DeleteAs deletes an artifact actor owns. The operator deletes members' artifacts only via the dashboard.
 func (s *Service) DeleteAs(ctx context.Context, actor Actor, dashboard bool, slug string) error {
 	art, err := s.Store.Get(ctx, slug)

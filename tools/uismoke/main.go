@@ -148,6 +148,16 @@ func expected(items []string, pageURL string) []string {
 	return out
 }
 
+// savedDataPage ticks a checkbox through folio.data and shows #ready once loaded, #saved after a write.
+const savedDataPage = `<!doctype html><html><head><title>Saved data</title></head><body>
+<label><input type="checkbox" id="box"> packed</label>
+<script>
+const box = document.getElementById("box");
+function mark(id) { const s = document.createElement("span"); s.id = id; s.textContent = id; document.body.append(s); }
+folio.data.get("packed").then(v => { box.checked = v === true; document.body.dataset.can = String(folio.data.canWrite); mark("ready"); });
+box.addEventListener("change", () => folio.data.set("packed", box.checked).then(() => mark("saved")));
+</script></body></html>`
+
 func main() {
 	flag.Parse()
 	tok, err := os.ReadFile(*tokenFile)
@@ -161,6 +171,8 @@ func main() {
 	mcp(token, "publish_artifact", map[string]any{"title": "Smoke test — private", "slug": "smoke-private", "html": html})
 	mcp(token, "update_artifact", map[string]any{"slug": "smoke-private", "html": html + "<p>v2</p>"})
 	mcp(token, "publish_artifact", map[string]any{"title": "Smoke test — locked", "slug": "smoke-locked", "html": html, "public": true, "password": "smoke-password"})
+	mcp(token, "publish_artifact", map[string]any{"title": "Saved data", "slug": "smoke-data", "html": savedDataPage})
+	mcp(token, "publish_artifact", map[string]any{"slug": "smoke-md", "markdown": "# Smoke Markdown\n\nA paragraph with `code`.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n- [x] done\n\n```go\nfunc main() {}\n```\n"})
 	mcp(token, "publish_artifact", map[string]any{"title": "A rather long artifact title that should wrap nicely on a narrow phone screen", "slug": "smoke-long", "html": html, "expires_in_days": 3})
 
 	// Chromium 158 aborts with chromedp's stale default flags (NetworkServiceInProcess etc.),
@@ -364,8 +376,23 @@ func main() {
 		chromedp.Click(chromedp.CSS(`ui-alert-dialog-close[value="confirm"] button`)), chromedp.Sleep(1200*time.Millisecond),
 		eval(&path, `location.pathname`))
 	check("confirming delete returns to the dashboard", path == "/", fmt.Sprintf("at %q", path))
+	// UI-S10: a page keeps a tick through folio.data across a reload (the raw page, where it runs).
+	var ticked, state string
+	must("saved data", chromedp.Navigate(*privateURL+"/a/smoke-data/raw"), chromedp.WaitVisible("#ready"),
+		chromedp.Click(chromedp.CSS(`#box`)), chromedp.WaitVisible("#saved"),
+		chromedp.Navigate(*privateURL+"/a/smoke-data/raw"), chromedp.WaitVisible("#ready"),
+		eval(&ticked, `String(document.querySelector("#box").checked)`), eval(&state, `document.body.dataset.can`))
+	check("saved data: a tick survives a reload", ticked == "true" && state == "true", ticked+" "+state)
+	var mdOK bool
+	must("markdown", chromedp.Navigate(*privateURL+"/a/smoke-md/raw"), settle,
+		eval(&mdOK, `!!document.querySelector("table") && !!document.querySelector("pre.chroma") && !document.querySelector("script")`))
+	check("markdown renders as a document without scripts", mdOK, "table, code or no-script check failed")
+
 	issues := p.take()
 	check("interactions: no CSP violations or errors", len(issues) == 0, strings.Join(issues, "; "))
+	for _, s := range []string{"smoke-data", "smoke-md"} {
+		mcp(token, "delete_artifact", map[string]any{"slug": s})
+	}
 
 	for _, s := range []string{"smoke-public", "smoke-locked", "smoke-long"} {
 		mcp(token, "delete_artifact", map[string]any{"slug": s})
