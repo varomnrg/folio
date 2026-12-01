@@ -1,0 +1,61 @@
+# Changelog
+
+All notable changes. Versions follow [semantic versioning](https://semver.org/): from 1.0.0 the
+`/api/v1` endpoints, CLI commands, MCP tools and parameters, `FOLIO_*` settings and the database
+are stable within a major version.
+
+## 1.0.0 (2026-12-01)
+
+First stable release.
+
+### Added
+- **Markdown artifacts:** publish `markdown` instead of `html` (MCP, API, CLI `.md` files, web
+  form). Rendered on the server as a readable document with tables, task lists and coloured code;
+  raw HTML inside Markdown is shown as text. The title defaults to the first heading.
+- **Download:** `/a/<slug>/download` returns one HTML file; `/download.md` the Markdown source.
+- **Saved data:** pages keep small JSON values through `window.folio.data`. The owner and people it
+  is shared with can write; others can only read. Agents read it with `get_artifact_data`,
+  `GET /api/v1/artifacts/{slug}/data` and `folio data`.
+- **View counts:** daily views, approximate unique visitors, referring domains and phone/desktop,
+  without cookies or stored IP addresses. Shown on artifact pages and lists, and through
+  `get_artifact_stats`, `GET /api/v1/artifacts/{slug}/stats` and `folio stats`.
+- Self-hosting guide, Docker Compose example with Caddy, `SECURITY.md`, signing public key.
+
+## 0.4.0 (2026-12-01)
+
+### Added
+- HTTP API `/api/v1`, mirroring the MCP tools, with bearer tokens and a shared write limit.
+- `folio` command line in the same binary (`publish`, `update`, `list`, `get`, `delete`, `share`,
+  `login`), with release archives for Linux, macOS and Windows.
+- Link previews (Open Graph and Twitter tags) for public artifacts; optional `description`.
+- Connect-your-agent guide on the tokens and Connect pages.
+
+### Changed
+- New interface design: underline tabs, account menu, row lists, centred emails.
+- "Friends" are now **Users** (`/friends` redirects to `/users`).
+- Signed-out visitors opening a shared link are asked to sign in and land on the artifact.
+
+## 0.3.1 (2026-12-01)
+
+### Changed
+- Release images are published only after tests pass and are signed.
+
+## 0.3.0 (2026-11-30)
+
+### Added
+- Members: email invites, sign-in links, member dashboards, agent tokens, storage quotas, and
+  operator controls (disable, delete, make private).
+- Sharing private artifacts by email, with notices, stop links and Shared with me.
+- System/Light/Dark theme switch on signed-in pages.
+
+## 0.2.0 (2026-11-30)
+
+### Changed
+- Interface redesign on ui-sdk components, light and dark, phone layout.
+
+## 0.1.0 (2026-11-30)
+
+### Added
+- Artifacts over MCP with readable slugs, versions, optional password and expiry.
+- Private operator site with a dashboard, and an optional public site for public artifacts.
+- Sandboxed viewer.

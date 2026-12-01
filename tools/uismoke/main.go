@@ -268,10 +268,12 @@ func main() {
 	}
 
 	pages := []struct{ name, url string }{
+		{"viewer-public", *publicURL + "/a/smoke-public/"}, // first: registers views for the detail page's chart
 		{"dashboard", *privateURL + "/"},
 		{"detail", *privateURL + "/manage/smoke-private"},
+		{"detail-public", *privateURL + "/manage/smoke-public"},
 		{"viewer-private", *privateURL + "/a/smoke-private/"},
-		{"viewer-public", *publicURL + "/a/smoke-public/"},
+		{"viewer-markdown", *privateURL + "/a/smoke-md/"},
 		{"locked-public", *publicURL + "/a/smoke-locked/"},
 		{"notfound-public", *publicURL + "/a/nothing/"},
 	}

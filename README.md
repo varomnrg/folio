@@ -1,27 +1,51 @@
 # folio
 
-Self-hosted artifacts for AI agents. An agent publishes a single-file HTML page through MCP and gets
-back a link. Artifacts are private by default, can be made public, and can have a password, an
-expiry and version history.
+Self-hosted artifacts for AI agents. Your agent publishes an HTML page or a Markdown document
+through MCP, the HTTP API or the `folio` CLI and gets back a link. Artifacts are private by default;
+you can make them public, protect them with a password, give them an expiry, share them by email,
+and keep every version. Interactive pages can remember what people enter, and you can see how often
+each one is opened, without tracking anyone.
 
-> Early development. The configuration below is stable enough to try. A fuller self-hosting guide
-> will follow.
+| Dashboard | Viewer |
+|---|---|
+| ![The folio dashboard listing artifacts](docs/dashboard.jpg) | ![A Markdown artifact in the folio viewer](docs/viewer.jpg) |
 
-## Run it
-
-```sh
-go run ./cmd/folio
-# private site on http://127.0.0.1:8080, MCP disabled until a token is set
-```
-
-or with the container image:
+## Quick start
 
 ```sh
-docker run -p 127.0.0.1:8080:8080 -v folio-data:/data \
-  -e FOLIO_OPERATOR_TOKEN="$(openssl rand -base64 32)" ghcr.io/varomnrg/folio:latest
+openssl rand -base64 32 > folio-token          # the operator token; keep it secret
+docker run -d --name folio -p 127.0.0.1:8080:8080 -v folio-data:/data \
+  -v "$PWD/folio-token:/run/folio-token:ro" -e FOLIO_OPERATOR_TOKEN_FILE=/run/folio-token \
+  ghcr.io/varomnrg/folio:1
+claude mcp add --transport http folio http://127.0.0.1:8080/mcp \
+  --header "Authorization: Bearer $(cat folio-token)"   # or any MCP client
 ```
 
-Then point an MCP client at `http://127.0.0.1:8080/mcp` with `Authorization: Bearer <token>`.
+Ask your agent to "publish this as a folio page" and open the link. The dashboard is at
+<http://127.0.0.1:8080/>. To run it on a server with a public site, HTTPS and email sign-in for the
+people you invite, see [docs/self-hosting.md](docs/self-hosting.md) and
+[deploy/compose.yaml](deploy/compose.yaml). From source: `go run ./cmd/folio`.
+
+## Features
+
+- **Publish from anywhere:** MCP tools, a JSON HTTP API (`/api/v1`) and the `folio` command line,
+  all with the same rules.
+- **HTML or Markdown:** HTML runs in a sandbox; Markdown is rendered as a readable document.
+- **Private by default**, public on request, optional password and expiry, full version history,
+  single-file download.
+- **Members and sharing:** invite people by email; they sign in with a link, publish their own
+  artifacts and connect their own agents. Share private artifacts with any email address.
+- **Saved data:** interactive pages (checklists, forms) keep small JSON values that agents can read.
+- **View counts:** daily totals per artifact, referring sites, phone or desktop; no cookies, no
+  stored IP addresses.
+- **Link previews** for public artifacts; light and dark; works on phones.
+- **One binary, one SQLite file**, no external services required (email only for members).
+
+## Stability
+
+Since 1.0.0, the `/api/v1` endpoints, CLI commands, MCP tool names and parameters, `FOLIO_*`
+settings and the database (forward-only migrations) are stable: breaking changes would mean 2.0.
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## Two sites
 
@@ -51,8 +75,31 @@ Then point an MCP client at `http://127.0.0.1:8080/mcp` with `Authorization: Bea
 Without SMTP, member features are off. For local development, `FOLIO_DEV=1` writes sign-in and
 invite links to the log instead.
 
-Artifact HTML runs in a sandboxed iframe with an opaque origin. It cannot read the site's cookies
-or call the dashboard.
+## Security model
+
+- Artifact HTML runs in a sandboxed iframe with an opaque origin. It cannot read folio's cookies,
+  call the dashboard or reach other artifacts; its only channel back is the per-artifact saved-data
+  key described below.
+- The private site is the operator's: put it on a network you trust. The public site serves only
+  public artifacts, members' own pages and sign-in; it never serves operator functions.
+- Tokens are stored hashed. The operator token works only on the private site, members' agent
+  tokens only on the public site. Sign-in links are single use and expire in 15 minutes.
+- The operator sees members' artifacts as metadata and view counts only, never their private
+  content or saved data. The database itself is not encrypted, and members are told so.
+- Report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
+
+## Connect your agent
+
+folio is an MCP server over streamable HTTP. The address is `<site>/mcp`, with the header
+`Authorization: Bearer <token>`: the private site with the operator token, or the public site with
+a member's agent token (created at `/me/tokens`, shown once).
+
+- **Claude Code:** `claude mcp add --transport http folio <site>/mcp --header "Authorization: Bearer <token>"`
+- **Claude Desktop:** add a server `{"command": "npx", "args": ["mcp-remote", "<site>/mcp", "--header", "Authorization: Bearer <token>"]}`
+- **Codex / ChatGPT:** `codex mcp add folio --url <site>/mcp --bearer-token-env-var FOLIO_TOKEN`
+- **Cursor and others:** `{"mcpServers": {"folio": {"url": "<site>/mcp", "headers": {"Authorization": "Bearer <token>"}}}}`
+
+The signed-in pages show the same guide with your address and a new token filled in.
 
 ## Configuration
 

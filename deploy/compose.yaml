@@ -1,0 +1,45 @@
+# Example: folio with a public site behind Caddy (automatic HTTPS). See docs/self-hosting.md.
+#   cp folio.env.example folio.env && $EDITOR folio.env
+#   openssl rand -base64 32 > operator-token
+#   docker compose up -d
+# The private site listens on 127.0.0.1:8080 only; reach it over SSH or your VPN.
+name: folio
+
+services:
+  folio:
+    image: ghcr.io/varomnrg/folio:1
+    restart: unless-stopped
+    env_file: folio.env
+    environment:
+      FOLIO_DATA_DIR: /data
+      FOLIO_PRIVATE_ADDR: ":8080"
+      FOLIO_PUBLIC_ADDR: ":8081"
+      FOLIO_OPERATOR_TOKEN_FILE: /run/secrets/operator-token
+      FOLIO_PUBLIC_CLIENT_IP_HEADER: X-Real-IP
+    volumes:
+      - folio-data:/data
+    secrets:
+      - operator-token
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  caddy:
+    image: caddy:2.10-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    restart: unless-stopped
+    env_file: folio.env
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      - folio
+
+secrets:
+  operator-token:
+    file: ./operator-token
+
+volumes:
+  folio-data:
+  caddy-data:

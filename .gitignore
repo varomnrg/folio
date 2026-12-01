@@ -1,2 +1,4 @@
 data/
 /folio
+deploy/folio.env
+deploy/operator-token

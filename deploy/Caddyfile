@@ -1,0 +1,7 @@
+# The public site. FOLIO_PUBLIC_HOST comes from folio.env.
+{$FOLIO_PUBLIC_HOST} {
+	encode zstd gzip
+	reverse_proxy folio:8081 {
+		header_up X-Real-IP {remote_host}
+	}
+}
