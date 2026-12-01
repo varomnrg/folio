@@ -263,11 +263,13 @@ func (m *member) dashboard(w http.ResponseWriter, r *http.Request, u store.User)
 	now := m.app.now()
 	type row struct {
 		artifacts.Info
-		Ago string
+		Ago   string
+		Views int
 	}
+	views := m.app.viewTotals(r)
 	rows := make([]row, 0, len(list))
 	for _, a := range list {
-		rows = append(rows, row{Info: m.memberInfo(a), Ago: ago(now, a.UpdatedAt)})
+		rows = append(rows, row{Info: m.memberInfo(a), Ago: ago(now, a.UpdatedAt), Views: views[a.Slug]})
 	}
 	d := m.pageData(r, u, "Your artifacts", "artifacts")
 	d["Rows"], d["Used"], d["Quota"], d["Query"] = rows, used, u.QuotaBytes, r.URL.Query().Get("q")
@@ -324,6 +326,7 @@ func (m *member) detail(w http.ResponseWriter, r *http.Request, u store.User) {
 	d["A"], d["Versions"], d["Shares"], d["ConfirmDelete"] = m.memberInfo(art), versions, shares, r.URL.Query().Get("confirm") == "delete"
 	d["Data"], _ = m.app.Svc.DataFor(r.Context(), members.ActorOf(u), art.Slug)
 	d["DataAction"] = "/me/a/" + art.Slug
+	m.app.addStats(r, art.Slug, d)
 	m.app.privatePage(w, http.StatusOK, "me_detail", d)
 }
 

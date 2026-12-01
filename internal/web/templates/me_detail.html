@@ -62,6 +62,7 @@
 </ui-tabs>
 {{template "datazone" .}}
 
+{{template "stats" .}}
 {{template "deletezone" (dict "A" .A "ConfirmDelete" .ConfirmDelete "Count" (len .Versions) "Action" (printf "/me/a/%s" .A.Slug) "Back" (printf "/me/a/%s" .A.Slug))}}
 </main>
 {{template "toasts"}}

@@ -18,7 +18,7 @@
 </section>{{end}}
 
 {{if .Rows}}
-<div class="list-head"><span class="grow">Artifact</span>{{if .Members}}<span class="col">Owner</span>{{end}}<span class="col">Updated</span><span class="side w95"></span></div>
+<div class="list-head"><span class="grow">Artifact</span>{{if .Members}}<span class="col">Owner</span>{{end}}<span class="col">Updated</span><span class="col">Views (30d)</span><span class="side w95"></span></div>
 <div class="rows">
 {{range .Rows}}
 <div class="row{{if .Expired}} expired{{end}}">
@@ -26,6 +26,7 @@
 <div class="m">{{.Slug}} · v{{.Version}}{{if .HasPassword}} · password{{end}}{{if and $.Members .Owner}} · by {{.Owner}}{{if .Disabled}} (disabled){{end}}{{end}}</div></div>
 {{if $.Members}}<span class="col">{{if .Owner}}<a href="/?owner={{.Owner}}">{{.Owner}}</a>{{else}}<a href="/?owner=me">you</a>{{end}}</span>{{end}}
 <span class="col" title="{{.UpdatedAt}}">{{.Ago}}</span>
+<span class="col">{{.Views}}</span>
 <div class="side w95">
 {{if .Expired}}<span class="badge expired">expired</span>{{else if .Locked}}<span class="badge">{{template "icon" "lock"}}made private</span>{{else if .Public}}<span class="badge public">{{template "icon" "globe"}}public</span>{{else}}<span class="badge">private</span>{{end}}
 <a class="button ghost sm no-js" href="/manage/{{.Slug}}">Manage</a>

@@ -182,6 +182,25 @@ password page and the private site have none. The description is the artifact's 
 `description` (at most 300 characters; MCP, API and CLI), else the page's
 `<meta name="description">`; it is never generated.
 
+## Analytics
+
+folio counts views of each artifact: daily views, approximate unique visitors, referring domains
+and a phone/desktop split. A view is a successful open of the viewer page (`/a/SLUG/` or a version
+page); `/raw`, downloads, password and sign-in pages, your own views, and requests from bots and
+link-preview fetchers are not counted.
+
+- No cookies and no stored IP addresses or User-Agents, and no per-visit rows. Unique visitors come
+  from a hash under a random key held only in memory and replaced every UTC midnight and on every
+  restart, so visitors cannot be linked across days.
+- Only daily totals are kept, until the artifact is deleted. Counts are flushed every minute and on
+  shutdown (a crash can lose up to a minute).
+- The referrer is the domain only; folio's own sites count as direct and at most 20 domains per
+  artifact per day are kept (the rest count as "other").
+- Owners see their own counts on the artifact page and in the list; the operator also sees counts
+  for members' artifacts, never their content. Members are told on their Settings page.
+- Agents: MCP `get_artifact_stats`, `GET /api/v1/artifacts/SLUG/stats`, and `folio stats SLUG`
+  return 30 days of daily rows plus totals.
+
 ## License
 
 MIT. Embedded third-party components are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

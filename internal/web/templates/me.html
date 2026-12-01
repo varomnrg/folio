@@ -22,12 +22,13 @@
 </details>
 
 {{if .Rows}}
-<div class="list-head"><span class="grow">Artifact</span><span class="col">Updated</span><span class="side w7"></span></div>
+<div class="list-head"><span class="grow">Artifact</span><span class="col">Updated</span><span class="col">Views (30d)</span><span class="side w7"></span></div>
 <div class="rows">
 {{range .Rows}}
 <div class="row{{if .Expired}} expired{{end}}">
 <div class="grow"><a class="t" href="/a/{{.Slug}}/">{{.Title}}</a><div class="m">{{.Slug}} · v{{.Version}}{{if .HasPassword}} · password{{end}}</div></div>
 <span class="col" title="{{.UpdatedAt}}">{{.Ago}}</span>
+<span class="col">{{.Views}}</span>
 <div class="side w7">
 {{if .Expired}}<span class="badge expired">expired</span>{{else if .Locked}}<span class="badge danger">{{template "icon" "lock"}}made private</span>{{else if .Public}}<span class="badge public">{{template "icon" "globe"}}public</span>{{else}}<span class="badge">private</span>{{end}}
 <a class="button ghost sm" href="/me/a/{{.Slug}}">Manage</a>

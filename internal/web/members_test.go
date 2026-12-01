@@ -696,7 +696,7 @@ func TestS33_WithoutSMTP(t *testing.T) {
 		}
 	}
 	tools, _ := e.client().ListTools(context.Background(), nil)
-	if len(tools.Tools) != 6 {
+	if len(tools.Tools) != 7 {
 		t.Fatalf("tools without mail: %d", len(tools.Tools))
 	}
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/varomnrg/folio/internal/artifacts"
 	"github.com/varomnrg/folio/internal/members"
+	"github.com/varomnrg/folio/internal/stats"
 	"github.com/varomnrg/folio/internal/store"
 )
 
@@ -154,4 +155,16 @@ func (o Ops) Shares(ctx context.Context, actor artifacts.Actor, slug string) (Sh
 		out.Recipients = append(out.Recipients, recipient{Email: e.Email, SharedAt: e.CreatedAt.UTC().Format("2006-01-02T15:04:05Z"), Opened: e.Seen})
 	}
 	return out, nil
+}
+
+// StatsOut is 30 days of view counts for one artifact.
+type StatsOut = stats.Report
+
+// Stats returns slug's view counts: the owner's own, and for the operator also members' artifacts
+// (counts only; never content). Anyone else gets not-found.
+func (o Ops) Stats(ctx context.Context, actor artifacts.Actor, slug string) (StatsOut, error) {
+	if _, err := o.Svc.GetFor(ctx, actor, slug); err != nil {
+		return StatsOut{}, notFound(err, slug)
+	}
+	return stats.For(o.Svc.Store).Report(ctx, slug)
 }

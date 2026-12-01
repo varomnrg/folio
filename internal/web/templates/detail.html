@@ -99,6 +99,7 @@
 {{template "datazone" .}}
 {{end}}
 
+{{template "stats" .}}
 {{template "deletezone" (dict "A" .A "ConfirmDelete" .ConfirmDelete "Count" .VersionCount "Action" (printf "/api/artifacts/%s" .A.Slug) "Back" (printf "/manage/%s" .A.Slug))}}
 </main>
 {{template "toasts"}}

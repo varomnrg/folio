@@ -468,7 +468,7 @@ func TestS12_MCPTokenRequired(t *testing.T) {
 		}
 	}
 	tools, err := e.client().ListTools(context.Background(), nil)
-	if err != nil || len(tools.Tools) != 10 {
+	if err != nil || len(tools.Tools) != 11 {
 		t.Fatalf("tools: %v %v", err, tools)
 	}
 
