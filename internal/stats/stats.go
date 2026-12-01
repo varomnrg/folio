@@ -19,6 +19,9 @@ import (
 // MaxDomains is how many referring domains one artifact tracks per day; the rest count as "other".
 const MaxDomains = 20
 
+// maxSeen bounds the in-memory unique-visitor set per day (about 10 MB).
+const maxSeen = 200_000
+
 // Window is the number of days reports cover.
 const Window = 30
 
@@ -152,7 +155,10 @@ func (c *Counter) Record(slug, ip, ua, referer string) {
 	m.Write([]byte(ip + "\x00" + ua + "\x00" + slug))
 	id := string(m.Sum(nil))
 	if _, ok := c.seen[id]; !ok {
-		c.seen[id] = struct{}{}
+		// Bounded: past maxSeen a day's new visitors are still counted, just not deduplicated.
+		if len(c.seen) < maxSeen {
+			c.seen[id] = struct{}{}
+		}
 		t.visitors++
 	}
 	if d := Referrer(referer, c.own); d != "" {
