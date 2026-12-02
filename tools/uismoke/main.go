@@ -276,6 +276,7 @@ func main() {
 		{"viewer-markdown", *privateURL + "/a/smoke-md/"},
 		{"locked-public", *publicURL + "/a/smoke-locked/"},
 		{"notfound-public", *publicURL + "/a/nothing/"},
+		{"landing", *publicURL + "/"},
 	}
 	pages = append(pages, memberPages...)
 	for _, scheme := range []string{"light", "dark"} {
@@ -294,6 +295,11 @@ func main() {
 				}
 				issues := expected(p.take(), pg.url)
 				check(label+": no CSP violations or errors", len(issues) == 0, strings.Join(issues, "; "))
+				if pg.name == "landing" {
+					var signIn bool
+					must(label+" sign in", eval(&signIn, `!!document.querySelector('header a[href="/login"], header a[href="/me"]') && document.scripts.length === 0 && document.images.length === 4 && [...document.images].every(i => i.complete && i.naturalWidth > 0)`))
+					check(label+": Sign in link, no script, images loaded", signIn, "landing page content missing")
+				}
 				if size.name == "phone" {
 					check(label+": no horizontal overflow", !overflow, "page wider than the screen")
 				}

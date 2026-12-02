@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Regenerates the landing page screenshots (internal/web/static/landing/*.jpg) from made-up demo
+# content in scripts/landing-demo. Builds folio, starts a throwaway instance on loopback, publishes
+# the demo pages, seeds a few views and checklist ticks, and photographs them in headless Chromium.
+# With Nix: scripts/landing-shots --nix   (Go, Chromium, ImageMagick, sqlite and fonts come from nixpkgs)
+# Otherwise needs go, chromium, magick (or convert) and sqlite3 on PATH.
+# Chromium needs a fontconfig configuration; on a host without /etc/fonts, set FONTCONFIG_FILE.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if [ "${1:-}" = --nix ]; then
+  shift
+  if [ -z "${FONTCONFIG_FILE:-}" ]; then
+    fc=$(mktemp)
+    trap 'rm -f "$fc"' EXIT
+    printf '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd"><fontconfig><include ignore_missing="yes">%s/etc/fonts/fonts.conf</include><dir>%s/share/fonts</dir></fontconfig>\n' \
+      "$(nix build --no-link --print-out-paths nixpkgs#fontconfig.out)" "$(nix build --no-link --print-out-paths nixpkgs#dejavu_fonts)" >"$fc"
+    export FONTCONFIG_FILE=$fc
+  fi
+  CGO_ENABLED=0 nix shell nixpkgs#go nixpkgs#chromium nixpkgs#imagemagick nixpkgs#sqlite -c "$0" "$@"
+  exit
+fi
+chrome=${CHROME:-$(command -v chromium || command -v chromium-browser || command -v google-chrome || true)}
+[ -n "$chrome" ] || { echo "landing-shots: Chromium not found (set CHROME)" >&2; exit 2; }
+im=$(command -v magick || command -v convert || true)
+[ -n "$im" ] || { echo "landing-shots: ImageMagick not found" >&2; exit 2; }
+out=$PWD/internal/web/static/landing
+demo=$PWD/scripts/landing-demo
+
+work=$(mktemp -d)
+pid=
+cleanup() { [ -n "$pid" ] && kill "$pid" 2>/dev/null; rm -rf "$work"; }
+trap cleanup EXIT
+umask 077
+head -c 48 /dev/urandom | base64 | tr -d '\n' >"$work/token"
+mkdir -p "$work/data"
+
+CGO_ENABLED=0 go build -o "$work/folio" ./cmd/folio
+base=${FOLIO_SHOTS_PORT:-18860}
+priv=127.0.0.1:$base
+pub=127.0.0.1:$((base + 1))
+(cd "$work" && FOLIO_DATA_DIR="$work/data" FOLIO_PRIVATE_ADDR=$priv FOLIO_PRIVATE_BASE_URL=http://$priv \
+  FOLIO_PUBLIC_ADDR=$pub FOLIO_PUBLIC_BASE_URL=http://$pub \
+  FOLIO_OPERATOR_TOKEN_FILE="$work/token" FOLIO_DEV=1 exec ./folio serve >"$work/folio.log" 2>&1) &
+pid=$!
+for _ in $(seq 50); do curl -fs -o /dev/null "http://$priv/" && break; sleep 0.1; done
+
+export FOLIO_URL=http://$priv FOLIO_TOKEN=$(cat "$work/token")
+f="$work/folio"
+"$f" publish "$demo/sprint.html" --slug sprint-42-review --title "Sprint 42 review" --public >/dev/null
+"$f" publish "$demo/incident.md" --slug payments-incident-notes --title "Payments incident: 12 March" >/dev/null
+"$f" publish "$demo/checklist.html" --slug new-starter-checklist --title "New starter checklist" >/dev/null
+# A few views so the dashboard has numbers.
+ua='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36'
+for s in sprint-42-review:7 payments-incident-notes:4 new-starter-checklist:3; do
+  for _ in $(seq "${s#*:}"); do curl -s -o /dev/null -A "$ua" "http://$priv/a/${s%:*}/"; done
+done
+for _ in 1 2 3 4; do curl -s -o /dev/null -A "$ua" "http://$pub/a/sprint-42-review/"; done
+# Three ticks, written straight to the saved-data table.
+sleep 0.5
+now=$(date +%s)
+for i in 0 1 3; do
+  sqlite3 "$work/data/folio.db" "INSERT INTO artifact_data(slug,key,value,updated_at,updated_by) VALUES('new-starter-checklist','i$i','true',$now,0)"
+done
+
+shot() { # name url width height
+  "$chrome" --headless=new --no-sandbox --disable-gpu --hide-scrollbars --force-color-profile=srgb \
+    --user-data-dir="$work/profile" --window-size="$3,$4" --virtual-time-budget=6000 \
+    --screenshot="$work/$1.png" "$2" >/dev/null 2>&1
+  "$im" "$work/$1.png" -strip -sampling-factor 4:2:0 -quality 82 "$out/$1.jpg"
+  # Squeeze under 60 KB.
+  q=82
+  while [ "$(stat -c %s "$out/$1.jpg")" -ge 60000 ] && [ $q -gt 40 ]; do
+    q=$((q - 6)); "$im" "$work/$1.png" -strip -sampling-factor 4:2:0 -quality $q "$out/$1.jpg"
+  done
+  echo "$1.jpg $(stat -c %s "$out/$1.jpg") bytes"
+}
+mkdir -p "$out"
+shot sprint "http://$priv/a/sprint-42-review/" 1280 800
+shot incident "http://$priv/a/payments-incident-notes/" 1280 800
+shot checklist "http://$priv/a/new-starter-checklist/" 390 600
+shot dashboard "http://$priv/" 1280 640
