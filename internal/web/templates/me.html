@@ -1,6 +1,7 @@
 {{template "head" .}}
 <body>
-{{template "mebar" .}}
+{{template "shell" .}}
+<div class="topbar"><div class="crumbs"><b>Artifacts</b></div><span class="push"></span><a class="button sm ghost hide-sm" href="/me/tokens#connect">{{template "icon" "plug"}}Connect an agent</a></div>
 <main class="page">
 <div class="title-row"><h1>Artifacts</h1>{{if .Rows}}<span class="meta">{{len .Rows}}</span>{{end}}</div>
 <div class="quota"><div class="meter-row"><span>Storage</span><span>{{size .Used}} of {{size .Quota}}</span></div><meter min="0" max="100" high="90" value="{{pct .Used .Quota}}" aria-label="Storage used"></meter></div>
@@ -22,8 +23,9 @@
 </form>
 </details>
 
-<div class="toolbar">{{template "starfilter" (dict "Starred" .OnlyStarred "Base" "/me")}}</div>
+<div class="toolbar"><nav class="chips" aria-label="Filter">{{template "chips" (dict "Base" "/me" "Starred" .OnlyStarred "Public" .OnlyPublic)}}</nav></div>
 {{if .OnlyStarred}}<p class="summary">Showing starred artifacts · <a href="/me">Show all</a></p>{{end}}
+{{if .OnlyPublic}}<p class="summary">Showing public artifacts · <a href="/me">Show all</a></p>{{end}}
 {{if .Rows}}
 <div class="list-head"><span class="star-col" aria-hidden="true"></span><span class="grow">Artifact</span><span class="col">Updated</span><span class="col">Views (30d)</span><span class="side w7"></span></div>
 <div class="rows">
@@ -34,18 +36,21 @@
 <span class="col" title="{{.UpdatedAt}}">{{.Ago}}</span>
 <span class="col">{{.Views}}</span>
 <div class="side w7">
-{{if .Expired}}<span class="badge expired">expired</span>{{else if .Locked}}<span class="badge danger">{{template "icon" "lock"}}made private</span>{{else if .Public}}<span class="badge public">{{template "icon" "globe"}}public</span>{{else}}<span class="badge">private</span>{{end}}
+{{if .Expired}}<span class="badge expired">Expired</span>{{else if .Locked}}<span class="badge danger">{{template "icon" "lock"}}Made private</span>{{else if .Public}}<span class="badge public">Public</span>{{else}}<span class="badge private">Private</span>{{end}}
 <a class="button ghost sm" href="/me/a/{{.Slug}}">Manage</a>
 </div>
 </div>
 {{end}}
 </div>
+{{else if .OnlyPublic}}
+<div class="empty"><h2>No public artifacts</h2><p>Everything here is private.</p><a class="button" href="/me">Show all</a></div>
 {{else if .OnlyStarred}}
 <div class="empty"><h2>No starred artifacts</h2><p>Star an artifact to pin it to the top of your list.</p><a class="button" href="/me">Show all</a></div>
 {{else if .Query}}
 <div class="empty"><h2>No matches</h2><a class="button" href="/me">Show all</a></div>
 {{end}}
 </main>
+{{template "shellend"}}
 {{template "toasts"}}
 </body>
 </html>

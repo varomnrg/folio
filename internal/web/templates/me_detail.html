@@ -1,54 +1,64 @@
 {{template "head" .}}
 <body>
-{{template "mebar" .}}
+{{template "shell" .}}
+<div class="topbar">
+<div class="crumbs"><a href="/me">Artifacts</a><span>/</span><b>{{.A.Slug}}</b></div>
+<div class="actions"><span class="hide-sm">{{template "downloads" .A}}</span><a class="button sm primary" href="/a/{{.A.Slug}}/">{{template "icon" "external-link"}}Open</a></div>
+</div>
 <main class="page">
-<p class="crumbs"><a href="/me">Artifacts</a> / {{.A.Slug}}</p>
 <div class="title-row">
 {{template "star" (dict "Slug" .A.Slug "Starred" .Starred "Action" (printf "/me/star/%s" .A.Slug) "Back" (printf "/me/a/%s" .A.Slug))}}
 <h1>{{.A.Title}}</h1>
-{{if .A.Expired}}<span class="badge expired">expired</span>{{end}}
-{{if .A.Public}}<span class="badge public">{{template "icon" "globe"}}public</span>{{end}}
-{{if .A.HasPassword}}<span class="badge">{{template "icon" "lock"}}password</span>{{end}}
-<div class="actions">{{template "downloads" .A}}<a class="button" href="/a/{{.A.Slug}}/">{{template "icon" "external-link"}}Open</a></div>
+{{if .A.Expired}}<span class="badge expired">Expired</span>{{end}}
+{{if .A.Public}}<span class="badge public">{{template "icon" "globe"}}Public</span>{{else}}<span class="badge private">Private</span>{{end}}
+{{if .A.HasPassword}}<span class="badge">{{template "icon" "lock"}}Password</span>{{end}}
+<span class="meta">v{{.A.Version}} · updated {{stamp .A.UpdatedAt}}</span>
 </div>
 
 {{template "expiry" .}}
 {{if .A.Locked}}<div class="notice warn">{{template "icon" "lock"}}<span>The operator made this artifact private. You can still view, update and share it privately, but you can't make it public.</span></div>{{end}}
-<div class="card tight links">
-<div class="link-field"><label for="link">Link</label><input id="link" readonly value="{{.A.URL}}"><button type="button" class="js-only" data-copy="{{.A.URL}}">{{template "icon" "copy"}}Copy</button></div>
-</div>
-
+<div class="detail-grid">
+<div>
+{{if .Frame}}{{template "preview" .}}{{end}}
 <ui-tabs default-value="settings">
 <ui-tabs-list aria-label="Artifact">
 <ui-tabs-tab value="settings"><button type="button">Settings</button></ui-tabs-tab>
 <ui-tabs-tab value="sharing"><button type="button">Sharing <span class="count">{{len .Shares}}</span></button></ui-tabs-tab>
 <ui-tabs-tab value="versions"><button type="button">Versions <span class="count">{{len .Versions}}</span></button></ui-tabs-tab>
+<ui-tabs-tab value="data"><button type="button">Saved data <span class="count">{{len .Data}}</span></button></ui-tabs-tab>
 </ui-tabs-list>
 
 <ui-tabs-panel value="settings">
 <h2 class="no-js section">Settings</h2>
-<div class="form w-form">
+<div class="card setrows">
 {{if not .A.Locked}}
-<form class="visibility" method="post" action="/me/a/{{.A.Slug}}">
+<div class="setrow"><div class="l"><b>Public</b><span>{{if .A.Public}}Anyone with the link can view it.{{else}}Only you and people you share with.{{end}}</span></div>
+<form class="c visibility" method="post" action="/me/a/{{.A.Slug}}">
 <input type="hidden" name="action" value="{{if .A.Public}}unpublish{{else}}publish{{end}}">
 <label class="js-only switch-label">
 <ui-switch data-autosubmit {{if .A.Public}}default-checked{{end}} aria-label="Public"><ui-switch-thumb></ui-switch-thumb></ui-switch>
-{{if .A.Public}}Public: anyone with the link can view{{else}}Private: only you and people you share with{{end}}
+<span class="sr-only">{{if .A.Public}}Public: anyone with the link can view{{else}}Private: only you and people you share with{{end}}</span>
 </label>
-<button type="submit" class="no-js">{{if .A.Public}}Make private{{else}}Make public{{end}}</button>
-</form>
+<button type="submit" class="no-js sm">{{if .A.Public}}Make private{{else}}Make public{{end}}</button>
+</form></div>
 {{end}}
+<div class="setrow"><div class="l"><b>Password</b><span>{{if .A.HasPassword}}Viewers must enter a password.{{else}}No password.{{end}}</span></div>
+<div class="c">
 <form class="inline" method="post" action="/me/a/{{.A.Slug}}">
-<div class="field"><label for="pw">Password</label><input id="pw" type="password" name="password" placeholder="{{if .A.HasPassword}}Set a new password{{else}}No password{{end}}" autocomplete="new-password"></div>
-<button name="action" value="set-password">Set</button>
+<input id="pw" type="password" name="password" aria-label="Password" placeholder="{{if .A.HasPassword}}Set a new password{{else}}Set a password{{end}}" autocomplete="new-password">
+<button class="sm" name="action" value="set-password">Set</button>
 </form>
-{{if .A.HasPassword}}<form method="post" action="/me/a/{{.A.Slug}}"><button class="ghost sm" name="action" value="clear-password">{{template "icon" "lock-open"}}Remove password</button></form>{{end}}
+{{if .A.HasPassword}}<form method="post" action="/me/a/{{.A.Slug}}"><button class="ghost sm" name="action" value="clear-password">{{template "icon" "lock-open"}}Remove</button></form>{{end}}
+</div></div>
+<div class="setrow"><div class="l"><b>Delete after</b><span>{{if .A.ExpiresAt}}Expires {{.A.ExpiresAt}}.{{else}}Kept forever. Starring your own page keeps it.{{end}}</span></div>
+<div class="c">
 <form class="inline" method="post" action="/me/a/{{.A.Slug}}">
-<div class="field"><label for="days">Expires after (days)</label><input id="days" type="number" name="days" min="1" max="3650" placeholder="{{if .A.ExpiresAt}}Expires {{.A.ExpiresAt}}{{else}}Never{{end}}"></div>
-<button name="action" value="set-expiry">Save</button>
+<input id="days" type="number" name="days" min="1" max="3650" aria-label="Expires after (days)" placeholder="Days">
+<button class="sm" name="action" value="set-expiry">Save</button>
 </form>
 {{if .A.ExpiresAt}}<form method="post" action="/me/a/{{.A.Slug}}"><button class="ghost sm" name="action" value="clear-expiry">Keep forever</button></form>{{end}}
-{{template "descfield" (dict "A" .A "Action" (printf "/me/a/%s" .A.Slug))}}
+</div></div>
+<div class="setrow stack-row">{{template "descfield" (dict "A" .A "Action" (printf "/me/a/%s" .A.Slug))}}</div>
 </div>
 </ui-tabs-panel>
 
@@ -61,12 +71,34 @@
 <h2 class="no-js section">Versions</h2>
 {{template "versions" .}}
 </ui-tabs-panel>
-</ui-tabs>
-{{template "datazone" .}}
 
-{{template "stats" .}}
+<ui-tabs-panel value="data">
+{{template "datazone" .}}
+</ui-tabs-panel>
+</ui-tabs>
 {{template "deletezone" (dict "A" .A "ConfirmDelete" .ConfirmDelete "Count" (len .Versions) "Action" (printf "/me/a/%s" .A.Slug) "Back" (printf "/me/a/%s" .A.Slug))}}
+</div>
+
+<div class="detail-side">
+<section class="card">
+<h2>Link</h2>
+<div class="links"><div class="link-field"><label for="link">Link</label><input id="link" readonly value="{{.A.URL}}"><button type="button" class="js-only" data-copy="{{.A.URL}}" aria-label="Copy link">{{template "icon" "copy"}}Copy</button></div></div>
+</section>
+{{template "stats" .}}
+<section class="card">
+<h2>Details</h2>
+<dl class="facts">
+<dt>Slug</dt><dd><code>{{.A.Slug}}</code></dd>
+<dt>Format</dt><dd>{{if eq .A.Format "markdown"}}Markdown{{else}}HTML{{end}}</dd>
+<dt>Size</dt><dd>{{size .A.SizeBytes}}</dd>
+<dt>Updated</dt><dd>{{stamp .A.UpdatedAt}}</dd>
+<dt>Expires</dt><dd>{{if .A.ExpiresAt}}{{.A.ExpiresAt}}{{else}}never{{end}}</dd>
+</dl>
+</section>
+</div>
+</div>
 </main>
+{{template "shellend"}}
 {{template "toasts"}}
 </body>
 </html>

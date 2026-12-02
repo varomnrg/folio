@@ -1,12 +1,11 @@
-{{define "stats"}}{{with .Stats}}<section class="section stats">
-<h2>Views</h2>
+{{define "stats"}}{{with .Stats}}<section class="card stats">
+<h2>Views<span class="push micro">30 days</span></h2>
+<div class="nums"><div><b>{{.Views30}}</b>views</div><div><b>{{.Visitors30}}</b>visitors</div></div>
+<div class="chart" role="img" aria-label="Views per day, last 30 days">{{range .Days}}<span class="day h{{.Level}}" title="{{.Day}}: {{.Views}} views"></span>{{end}}</div>
+<div class="chart-axis"><span>30 days ago</span><span>today</span></div>
 <dl class="facts">
 <dt>Last 7 days</dt><dd>{{.Views7}} views · {{.Visitors7}} visitors</dd>
-<dt>Last 30 days</dt><dd>{{.Views30}} views · {{.Visitors30}} visitors</dd>
 <dt>Devices</dt><dd>{{.Phone}} phone · {{.Desktop}} desktop</dd>
 </dl>
-<div class="chart" role="img" aria-label="Views per day, last 30 days">{{range .Days}}<span class="day h{{.Level}}" title="{{.Day}}: {{.Views}} views"></span>{{end}}</div>
-<div class="chart-axis small muted"><span>30 days ago</span><span>today</span></div>
-{{if .Referrers}}<h3 class="small mb2">Top referrers</h3>
-<ul class="plain">{{range .Referrers}}<li>{{.Domain}} <span class="muted small">{{.Views}}</span></li>{{end}}</ul>{{else}}<p class="small muted">No referrers yet. Visits without a referrer count as direct.</p>{{end}}
+{{if .Referrers}}<ul class="refs">{{range .Referrers}}<li>{{.Domain}}<span>{{.Views}}</span></li>{{end}}</ul>{{else}}<p class="small muted mt4">No referrers yet. Visits without a referrer count as direct.</p>{{end}}
 </section>{{end}}{{end}}

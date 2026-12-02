@@ -21,17 +21,26 @@
 {{/* Star toggle. Input: dict-like map with .Slug .Starred .Action (POST URL) .Back. */}}
 {{define "star"}}<form method="post" action="{{.Action}}" class="star-form"><input type="hidden" name="back" value="{{.Back}}"><button class="ghost sm icon star{{if .Starred}} on{{end}}" name="action" value="{{if .Starred}}unstar{{else}}star{{end}}" aria-pressed="{{if .Starred}}true{{else}}false{{end}}" aria-label="{{if .Starred}}Unstar{{else}}Star{{end}} {{.Slug}}" title="{{if .Starred}}Starred{{else}}Star{{end}}">{{template "icon" "star"}}</button></form>{{end}}
 
-{{/* Starred filter link. Input: .Starred (bool), .Base (list path). */}}
-{{define "starfilter"}}{{if .Starred}}<a class="button sm on" href="{{.Base}}" aria-pressed="true">{{template "icon" "star"}}Starred</a>{{else}}<a class="button ghost sm" href="{{.Base}}?starred=1" aria-pressed="false">{{template "icon" "star"}}Starred</a>{{end}}{{end}}
+{{/* Filter chips. Input: .Base (list path), .Starred, .Public (bools). Links, no script. */}}
+{{define "chips"}}<a class="chip" href="{{.Base}}"{{if not (or .Starred .Public)}} aria-current="page"{{end}}>All</a>
+<a class="chip" href="{{.Base}}?starred=1"{{if .Starred}} aria-current="page"{{end}}>{{template "icon" "star"}}Starred</a>
+<a class="chip" href="{{.Base}}?public=1"{{if .Public}} aria-current="page"{{end}}>Public</a>{{end}}
 
 {{/* Expiry line for detail pages. Input: .A (Info), .Now. */}}
 {{define "expiry"}}{{with .ExpiryNote}}<p class="notice{{if .Soon}} warn{{end}}" role="status">{{template "icon" "history"}}<span>{{.Text}}</span></p>{{end}}{{end}}
 
 {{define "downloads"}}<a class="button ghost" href="/a/{{.Slug}}/download" download>{{template "icon" "download"}}Download</a>{{if eq .Format "markdown"}}<a class="button ghost hide-sm" href="/a/{{.Slug}}/download.md" download>.md</a>{{end}}{{end}}
 
+{{/* Preview of the artifact: the sandboxed raw view, scaled into a frame. Input: .A, .Sandbox.
+     Shown only where the viewer may read the content; the page's CSP allows framing itself. */}}
+{{define "preview"}}<a class="preview" href="/a/{{.A.Slug}}/" aria-label="Open {{.A.Title}}">
+<div class="pv-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">/a/{{.A.Slug}}/</span><span class="open">{{template "icon" "external-link"}}Open</span></div>
+<div class="frame"><iframe src="/a/{{.A.Slug}}/raw" sandbox="{{.Sandbox}}" title="Preview of {{.A.Title}}" loading="lazy" tabindex="-1"></iframe></div>
+</a>{{end}}
+
 {{/* Saved data. Input: .Data ([]store.DataEntry or nil), .DataAction, .A. */}}
-{{define "datazone"}}{{if .DataAction}}<section class="section data-zone">
-<h2 class="small mb2">Saved data</h2>
+{{define "datazone"}}{{if .DataAction}}<section class="data-zone">
+<h2 class="no-js small mb2 section">Saved data</h2>
 {{if .Data}}<p class="hint mb3">{{len .Data}} key{{if ne (len .Data) 1}}s{{end}} saved by this page's scripts (you and people it's shared with). Agents read it with <code>get_artifact_data</code>.</p>
 <details class="card tight"><summary>View saved data</summary>
 <dl class="facts data-list mt2">{{range .Data}}<dt>{{.Key}}</dt><dd><code>{{printf "%s" .Value}}</code></dd>{{end}}</dl>

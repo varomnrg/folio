@@ -1,6 +1,6 @@
 {{template "head" .}}
 <body>
-{{template "mebar" .}}
+{{template "shell" .}}
 <main class="page">
 <div class="title-row"><h1>Shared with me</h1></div>
 {{if .Rows}}
@@ -24,6 +24,7 @@
 <div class="empty"><h2>Nothing shared with you yet</h2><p>When someone shares a folio artifact with your email, it appears here.</p></div>
 {{end}}
 </main>
+{{template "shellend"}}
 {{template "toasts"}}
 </body>
 </html>

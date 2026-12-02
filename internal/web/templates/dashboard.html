@@ -1,6 +1,7 @@
 {{template "head" .}}
 <body>
-{{template "opbar" .}}
+{{template "shell" .}}
+<div class="topbar"><div class="crumbs"><b>Artifacts</b></div><span class="push"></span><a class="button sm ghost hide-sm" href="/connect">{{template "icon" "plug"}}Connect an agent</a></div>
 <main class="page">
 {{if .MailExhausted}}<p class="warning" role="status">Today's email limit is reached. Invites, sign-in links and share notices resume after midnight UTC.</p>{{end}}
 <div class="title-row"><h1>Artifacts</h1>{{if .Rows}}<span class="meta">{{.Total}} · {{.PublicCount}} public{{if .ExpiringSoon}} · {{.ExpiringSoon}} expiring this week{{end}}</span>{{end}}</div>
@@ -8,9 +9,10 @@
 <div class="search"><input type="search" name="q" value="{{.Query}}" placeholder="Search title or slug" aria-label="Search artifacts">
 {{if .Owner}}<input type="hidden" name="owner" value="{{.Owner}}">{{end}}
 <button type="submit" class="no-js">Search</button></div>
-{{template "starfilter" (dict "Starred" .OnlyStarred "Base" "/")}}
+<nav class="chips" aria-label="Filter">{{template "chips" (dict "Base" "/" "Starred" .OnlyStarred "Public" .OnlyPublic)}}</nav>
 </form>
 {{if .OnlyStarred}}<p class="summary">Showing starred artifacts · <a href="/">Show all</a></p>{{end}}
+{{if .OnlyPublic}}<p class="summary">Showing public artifacts · <a href="/">Show all</a></p>{{end}}
 {{if .Owner}}<p class="summary">Showing {{if eq .Owner "me"}}your artifacts{{else}}{{.Owner}}'s artifacts{{end}} · <a href="/">Show all</a></p>{{end}}
 {{if .Query}}<p class="summary">Matching “{{.Query}}” · <a href="/">Clear</a></p>{{end}}
 
@@ -31,7 +33,7 @@
 <span class="col" title="{{.UpdatedAt}}">{{.Ago}}</span>
 <span class="col">{{.Views}}</span>
 <div class="side w95">
-{{if .Expired}}<span class="badge expired">expired</span>{{else if .Locked}}<span class="badge">{{template "icon" "lock"}}made private</span>{{else if .Public}}<span class="badge public">{{template "icon" "globe"}}public</span>{{else}}<span class="badge">private</span>{{end}}
+{{if .Expired}}<span class="badge expired">Expired</span>{{else if .Locked}}<span class="badge">{{template "icon" "lock"}}Made private</span>{{else if .Public}}<span class="badge public">Public</span>{{else}}<span class="badge private">Private</span>{{end}}
 <a class="button ghost sm no-js" href="/manage/{{.Slug}}">Manage</a>
 <ui-menu class="js-only">
 <ui-menu-trigger><button class="ghost sm icon" type="button" aria-label="Actions for {{.Title}}">{{template "icon" "ellipsis"}}</button></ui-menu-trigger>
@@ -50,6 +52,8 @@
 </div>
 {{end}}
 </div>
+{{else if .OnlyPublic}}
+<div class="empty"><h2>No public artifacts</h2><p>Everything here is private.</p><a class="button" href="/">Show all</a></div>
 {{else if .OnlyStarred}}
 <div class="empty"><h2>No starred artifacts</h2><p>Star an artifact to pin it to the top of your list.</p><a class="button" href="/">Show all</a></div>
 {{else if .Query}}
@@ -58,6 +62,7 @@
 <div class="empty"><h2>No artifacts yet</h2><p>Ask an agent with the folio MCP server to publish one. They're private until you make them public.</p><a class="button" href="/connect">Connect your agent</a></div>
 {{end}}
 </main>
+{{template "shellend"}}
 {{template "toasts"}}
 </body>
 </html>

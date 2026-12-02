@@ -30,6 +30,20 @@ func pinStarred[T any](items []T, starred func(T) bool, only bool) []T {
 	return append(out, rest...)
 }
 
+// onlyPublic keeps the public artifacts when only is set (the "Public" filter chip).
+func onlyPublic(list []store.Artifact, only bool) []store.Artifact {
+	if !only {
+		return list
+	}
+	out := list[:0:0]
+	for _, a := range list {
+		if a.Public {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
 // starAction stars or unstars for actor and redirects to a safe local back path. A star by the
 // owner that removed an expiry adds ?kept=1 so the page can say so.
 func (a *App) starAction(w http.ResponseWriter, r *http.Request, actor artifacts.Actor, slug string, on bool, fallback string, notFound func()) {

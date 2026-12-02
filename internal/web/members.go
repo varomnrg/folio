@@ -273,7 +273,8 @@ func (m *member) dashboard(w http.ResponseWriter, r *http.Request, u store.User)
 	views := m.app.viewTotals(r)
 	stars, _ := m.app.Svc.Store.Starred(r.Context(), u.ID)
 	onlyStarred := r.URL.Query().Get("starred") == "1"
-	list = pinStarred(list, func(a store.Artifact) bool { return stars[a.Slug] }, onlyStarred)
+	publicOnly := r.URL.Query().Get("public") == "1"
+	list = pinStarred(onlyPublic(list, publicOnly), func(a store.Artifact) bool { return stars[a.Slug] }, onlyStarred)
 	rows := make([]row, 0, len(list))
 	for _, a := range list {
 		info := m.memberInfo(a)
@@ -282,7 +283,7 @@ func (m *member) dashboard(w http.ResponseWriter, r *http.Request, u store.User)
 	}
 	d := m.pageData(r, u, "Your artifacts", "artifacts")
 	d["Rows"], d["Used"], d["Quota"], d["Query"] = rows, used, u.QuotaBytes, r.URL.Query().Get("q")
-	d["OnlyStarred"], d["Back"] = onlyStarred, r.URL.RequestURI()
+	d["OnlyStarred"], d["OnlyPublic"], d["Back"] = onlyStarred, publicOnly, r.URL.RequestURI()
 	m.app.privatePage(w, http.StatusOK, "me", d)
 }
 
@@ -343,6 +344,7 @@ func (m *member) detail(w http.ResponseWriter, r *http.Request, u store.User) {
 	d["DataAction"] = "/me/a/" + art.Slug
 	d["Starred"] = m.app.Svc.Store.IsStarred(r.Context(), u.ID, art.Slug)
 	d["ExpiryNote"] = expiryNoteFor(art, m.app.now(), r.URL.Query().Get("kept") == "1")
+	d["Frame"], d["Sandbox"] = !art.Expired(m.app.now()), sandboxFlags
 	m.app.addStats(r, art.Slug, d)
 	m.app.privatePage(w, http.StatusOK, "me_detail", d)
 }

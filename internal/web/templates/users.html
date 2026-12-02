@@ -1,6 +1,6 @@
 {{template "head" .}}
 <body>
-{{template "opbar" .}}
+{{template "shell" .}}
 <main class="page">
 {{if .MailExhausted}}<p class="warning" role="status">Today's email limit is reached. Invites, sign-in links and share notices resume after midnight UTC.</p>{{end}}
 {{if .Notice}}<p class="notice" role="status">{{if eq .Notice "invited"}}Invite sent.{{else if eq .Notice "invited-unsent"}}Saved, but the email was not sent (daily limit). Use Copy invite link.{{else if eq .Notice "resent"}}A new invite was sent; the old link no longer works.{{else if eq .Notice "cancelled"}}Invite cancelled.{{else if eq .Notice "disabled"}}Disabled: they are signed out, their tokens stop working and their artifacts are hidden.{{else if eq .Notice "enabled"}}Enabled again.{{else}}Saved.{{end}}</p>{{end}}
@@ -48,6 +48,7 @@
 <div class="empty"><h2>No users yet</h2><p>Invite someone above. They sign in by email and publish with their own agents.</p></div>
 {{end}}
 </main>
+{{template "shellend"}}
 {{template "toasts"}}
 </body>
 </html>

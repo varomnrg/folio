@@ -31,6 +31,13 @@ var templates = template.Must(template.New("").Funcs(template.FuncMap{
 		}
 		return t.UTC().Format("2006-01-02 15:04")
 	},
+	// stamp shortens an RFC 3339 time (artifacts.Info) to the same form as date.
+	"stamp": func(s string) string {
+		if t, err := time.Parse(time.RFC3339, s); err == nil {
+			return t.UTC().Format("2006-01-02 15:04")
+		}
+		return s
+	},
 	"size":  humanSize,
 	"asset": assetURL,
 	"dict": func(kv ...any) map[string]any {
@@ -442,10 +449,15 @@ func (a *App) page(w http.ResponseWriter, status int, name string, data any) {
 	a.render(w, status, name, data)
 }
 
-// privatePage renders an operator page that loads folio's own script.
+// privatePage renders a signed-in page that loads folio's own script. A page with "Frame" set
+// (an artifact page with a preview) may also frame the sandboxed raw artifact from its own origin.
 func (a *App) privatePage(w http.ResponseWriter, status int, name string, data map[string]any) {
 	data["Script"] = true
-	w.Header().Set("Content-Security-Policy", privatePageCSP)
+	csp := privatePageCSP
+	if data["Frame"] == true {
+		csp = privateViewerCSP
+	}
+	w.Header().Set("Content-Security-Policy", csp)
 	w.Header().Set("Cache-Control", "no-store")
 	a.render(w, status, name, data)
 }

@@ -8,16 +8,16 @@ import (
 	"time"
 )
 
-var currentTab = regexp.MustCompile(`<a href="([^"]+)" aria-current="page">([^<]+)`)
+var currentTab = regexp.MustCompile(`<a href="([^"]+)" aria-current="page">(?:<span class="icon[^"]*" aria-hidden="true"></span>)?([^<]+)`)
 
-// S43: every signed-in page has the bar, the tab row, and exactly one current tab.
+// S43: every signed-in page has the sidebar shell and exactly one current section.
 func TestS43_DesignSystemShell(t *testing.T) {
 	e := newEnv(t)
 	e.publish(map[string]any{"slug": "x"})
 	for p, want := range map[string]string{"/": "Artifacts", "/manage/x": "Artifacts", "/users": "Users", "/connect": "Connect"} {
 		r := get(t, e.private.URL+p)
 		m := currentTab.FindAllStringSubmatch(r.body, -1)
-		if !strings.Contains(r.body, `class="bar"`) || len(m) != 1 || m[0][2] != want {
+		if !strings.Contains(r.body, `<aside class="side">`) || len(m) != 1 || m[0][2] != want {
 			t.Fatalf("operator %s: current tabs %v", p, m)
 		}
 		for _, name := range []string{">Artifacts<", ">Users", ">Connect<"} {

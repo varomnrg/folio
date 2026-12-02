@@ -32,13 +32,24 @@ func (d *dashboard) sameOrigin(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// shell adds what the operator bar and tabs need.
+// maxOwnerLinks caps the owner shortcuts in the operator's sidebar.
+const maxOwnerLinks = 8
+
+// shell adds what the operator's sidebar needs: the current section, the user count and up to
+// maxOwnerLinks owner shortcuts (members with a handle).
 func (d *dashboard) shell(r *http.Request, tab string, data map[string]any) map[string]any {
 	data["Tab"] = tab
 	data["Members"] = d.app.membersOn()
 	if d.app.membersOn() {
 		if list, err := d.app.Svc.Store.Members(r.Context()); err == nil {
 			data["UserCount"] = len(list)
+			var owners []string
+			for _, u := range list {
+				if u.Handle != "" && len(owners) < maxOwnerLinks {
+					owners = append(owners, u.Handle)
+				}
+			}
+			data["Owners"] = owners
 		}
 	}
 	return data
@@ -149,7 +160,8 @@ func (d *dashboard) index(w http.ResponseWriter, r *http.Request) {
 	views := d.app.viewTotals(r)
 	stars, _ := d.app.Svc.Store.Starred(r.Context(), artifacts.Operator.UserID)
 	onlyStarred := r.URL.Query().Get("starred") == "1"
-	list = pinStarred(list, func(a store.Artifact) bool { return stars[a.Slug] }, onlyStarred)
+	publicOnly := r.URL.Query().Get("public") == "1"
+	list = pinStarred(onlyPublic(list, publicOnly), func(a store.Artifact) bool { return stars[a.Slug] }, onlyStarred)
 	rows := make([]row, 0, len(list))
 	public, expiring := 0, 0
 	for _, a := range list {
@@ -167,7 +179,7 @@ func (d *dashboard) index(w http.ResponseWriter, r *http.Request) {
 	data := map[string]any{
 		"Title": "Artifacts", "Rows": rows, "Query": q, "PublicEnabled": d.app.Svc.PublicBase != "",
 		"Total": len(rows), "PublicCount": public, "ExpiringSoon": expiring,
-		"Owner": r.URL.Query().Get("owner"), "OnlyStarred": onlyStarred,
+		"Owner": r.URL.Query().Get("owner"), "OnlyStarred": onlyStarred, "OnlyPublic": publicOnly,
 		"Back": r.URL.RequestURI(),
 	}
 	d.shell(r, "artifacts", data)
@@ -199,6 +211,8 @@ func (d *dashboard) detail(w http.ResponseWriter, r *http.Request) {
 		"VersionCount": len(versions),
 		"Starred":      d.app.Svc.Store.IsStarred(r.Context(), artifacts.Operator.UserID, art.Slug),
 		"ExpiryNote":   expiryNoteFor(art, d.app.now(), r.URL.Query().Get("kept") == "1"),
+		// The preview frames the content, so only where the operator may read it.
+		"Frame": artifacts.Operator.CanReadContent(art) && !art.Expired(d.app.now()), "Sandbox": sandboxFlags,
 	}
 	d.shell(r, "artifacts", data)
 	d.app.addStats(r, art.Slug, data)

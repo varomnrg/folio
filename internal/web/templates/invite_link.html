@@ -1,6 +1,6 @@
 {{template "head" .}}
 <body>
-{{template "opbar" .}}
+{{template "shell" .}}
 <main class="page">
 <p class="crumbs"><a href="/users">Users</a> / invite link</p>
 <div class="title-row"><h1>Invite link</h1></div>
@@ -9,6 +9,7 @@
 <div class="link-field"><label for="invite-link">Link</label><input id="invite-link" readonly value="{{.Link}}"><button type="button" class="js-only" data-copy="{{.Link}}">{{template "icon" "copy"}}Copy</button></div>
 </section>
 </main>
+{{template "shellend"}}
 {{template "toasts"}}
 </body>
 </html>

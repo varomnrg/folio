@@ -1,6 +1,6 @@
 {{template "head" .}}
 <body>
-{{template "opbar" .}}
+{{template "shell" .}}
 <main class="page">
 <div class="title-row"><h1>Connect your agent</h1><span class="meta">{{len .Tokens}} of {{.Max}} tokens</span></div>
 
@@ -45,6 +45,7 @@
 <p class="muted small mt4">Tokens made here and the one folio was started with (<code>FOLIO_OPERATOR_TOKEN</code>, if any) work only on this private site.</p>
 </div>
 </main>
+{{template "shellend"}}
 {{template "toasts"}}
 </body>
 </html>

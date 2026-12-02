@@ -1,6 +1,6 @@
 {{template "head" .}}
 <body>
-{{template "mebar" .}}
+{{template "shell" .}}
 <main class="page">
 <div class="title-row"><h1>Agent tokens</h1><span class="meta">{{len .Tokens}} of {{.Max}}</span></div>
 
@@ -47,6 +47,7 @@
 </details>
 </section>
 </main>
+{{template "shellend"}}
 {{template "toasts"}}
 </body>
 </html>

@@ -1,6 +1,6 @@
 {{template "head" .}}
 <body>
-{{if .Operator}}{{template "opbar" .}}{{else}}{{template "mebar" .}}{{end}}
+{{if .Operator}}{{template "shell" .}}{{else}}{{template "shell" .}}{{end}}
 <main class="page">
 <div class="title-row"><h1>Analytics</h1><span class="meta">last {{.O.Range}} days</span></div>
 <div class="toolbar overview-tools">
@@ -41,6 +41,7 @@
 </div>
 <p class="hint mt4">Counts only: no cookies and no stored IP addresses. Visitors are approximate and counted per page and day. Bots and link previews are not counted.</p>
 </main>
+{{template "shellend"}}
 {{template "toasts"}}
 </body>
 </html>
