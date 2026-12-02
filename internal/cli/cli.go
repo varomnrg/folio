@@ -56,7 +56,7 @@ commands:
   unshare SLUG EMAIL
   shares SLUG
   data SLUG [--clear]
-  login
+  login [URL]
   version
 
 Every command accepts --json. .md and .markdown files are published as Markdown (--markdown for
@@ -546,8 +546,11 @@ func (c *client) login(args []string) error {
 	fs := flag.NewFlagSet("login", flag.ContinueOnError)
 	fs.SetOutput(c.err)
 	base := fs.String("url", c.getenv("FOLIO_URL"), "folio URL")
-	if err := fs.Parse(args); err != nil {
+	if err := fs.Parse(reorder(args, fs)); err != nil {
 		return err
+	}
+	if fs.NArg() > 0 { // folio login https://folio.example
+		*base = fs.Arg(0)
 	}
 	r := bufio.NewReader(c.in)
 	if *base == "" {

@@ -123,7 +123,8 @@ func (a *App) PublicHandler(baseURL string) http.Handler {
 	mux.HandleFunc("POST /a/{slug}/unlock", func(w http.ResponseWriter, r *http.Request) { a.unlock(w, r, s) })
 	mux.HandleFunc("GET /a/{slug}", redirectSlash)
 	a.contentRoutes(mux, s)
-	mux.HandleFunc("GET /{$}", a.landing)
+	mux.HandleFunc("GET /{$}", a.landing(baseURL))
+	mux.HandleFunc("GET "+AgentGuidePath, agentGuideHandler(baseURL, true))
 	if a.membersOn() {
 		// Versions on the public site: owners, and recipients the owner allowed (accessFor decides).
 		mux.HandleFunc("GET /a/{slug}/v/{n}/{$}", func(w http.ResponseWriter, r *http.Request) { a.viewVersion(w, r, s, false) })
@@ -154,6 +155,7 @@ func (a *App) PrivateHandler(baseURL string) http.Handler {
 	mux.HandleFunc("GET /manage/{slug}", d.detail)
 	mux.HandleFunc("GET /connect", d.connect)
 	mux.HandleFunc("GET /analytics", d.analytics)
+	mux.HandleFunc("GET "+AgentGuidePath, agentGuideHandler(baseURL, false))
 	mux.HandleFunc("POST /connect", d.sameOrigin(d.tokenAction))
 	mux.HandleFunc("POST /api/artifacts/{slug}", d.sameOrigin(d.action))
 	if a.membersOn() {

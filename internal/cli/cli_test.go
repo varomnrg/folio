@@ -72,7 +72,7 @@ func TestS56_LoginThenWorkWithoutEnv(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(home, ".config", "folio", "config")); err == nil {
 		t.Fatal("config written for a rejected token")
 	}
-	r := folio(env, opToken+"\n", "login", "--url", srv.URL)
+	r := folio(env, opToken+"\n", "login", srv.URL) // the URL as an argument, as the guides show
 	if r.code != 0 {
 		t.Fatalf("login: %+v", r)
 	}

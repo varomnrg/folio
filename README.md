@@ -108,6 +108,13 @@ at `/me/tokens`). New tokens are shown once.
 
 The signed-in pages show the same guide with your address and a new token filled in.
 
+### Agent guide
+
+Each site serves `/agent-guide.md`: a Markdown guide written for an AI agent helping a human set up
+and use folio (concepts, how to connect with this site's own addresses, the tools, how to make good
+pages, saved data, rules and troubleshooting). Tell an agent "Read <site>/agent-guide.md and set up
+folio for me". The landing and Connect pages link to it.
+
 ## Configuration
 
 | Variable | Default | Meaning |

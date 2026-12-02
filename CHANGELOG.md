@@ -4,6 +4,14 @@ All notable changes. Versions follow [semantic versioning](https://semver.org/):
 `/api/v1` endpoints, CLI commands, MCP tools and parameters, `FOLIO_*` settings and the database
 are stable within a major version.
 
+## 1.2.0 (unreleased)
+
+### Added
+- **Agent guide** at `/agent-guide.md` on both sites: a Markdown guide for AI agents helping a human
+  set up and use folio, filled in with that site's addresses. Linked from the landing and Connect
+  pages.
+- `folio login URL` takes the URL as an argument (`--url` still works).
+
 ## 1.1.0 (2026-12-02)
 
 ### Added
