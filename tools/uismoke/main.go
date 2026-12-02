@@ -264,6 +264,7 @@ func main() {
 			{"users", *privateURL + "/users"},
 			{"connect", *privateURL + "/connect"},
 			{"login", *publicURL + "/login"},
+			{"me-analytics", *publicURL + "/me/analytics"},
 		}
 	}
 
@@ -277,6 +278,7 @@ func main() {
 		{"locked-public", *publicURL + "/a/smoke-locked/"},
 		{"notfound-public", *publicURL + "/a/nothing/"},
 		{"landing", *publicURL + "/"},
+		{"analytics", *privateURL + "/analytics"},
 	}
 	pages = append(pages, memberPages...)
 	for _, scheme := range []string{"light", "dark"} {
@@ -391,6 +393,14 @@ func main() {
 		chromedp.Navigate(*privateURL+"/a/smoke-data/raw"), chromedp.WaitVisible("#ready"),
 		eval(&ticked, `String(document.querySelector("#box").checked)`), eval(&state, `document.body.dataset.can`))
 	check("saved data: a tick survives a reload", ticked == "true" && state == "true", ticked+" "+state)
+	// UI-S11: starring pins the row first and survives a reload.
+	var firstStarred string
+	must("star", chromedp.Navigate(*privateURL+"/"), settle,
+		chromedp.Click(chromedp.CSS(`.rows .row:last-child button.star`)), chromedp.Sleep(800*time.Millisecond),
+		chromedp.Navigate(*privateURL+"/"), settle,
+		eval(&firstStarred, `(() => { const r = document.querySelector(".rows .row"); return r && r.classList.contains("starred") && !!r.querySelector("button.star.on") ? "yes" : "no" })()`),
+		shot("starred-light-desktop"))
+	check("stars: a starred row is pinned first after reload", firstStarred == "yes", firstStarred)
 	var mdOK bool
 	must("markdown", chromedp.Navigate(*privateURL+"/a/smoke-md/raw"), settle,
 		eval(&mdOK, `!!document.querySelector("table") && !!document.querySelector("pre.chroma") && !document.querySelector("script")`))

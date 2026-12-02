@@ -39,6 +39,11 @@ people you invite, see [docs/self-hosting.md](docs/self-hosting.md) and
 - **Saved data:** interactive pages (checklists, forms) keep small JSON values that agents can read.
 - **View counts:** daily totals per artifact, referring sites, phone or desktop; no cookies, no
   stored IP addresses.
+- **Stars and analytics:** star the pages that matter to pin them first (stars are personal); an
+  Analytics page shows views across all your pages over 7, 30 or 90 days.
+- **Opt-in cleanup:** pages are kept forever unless you choose "delete after 7, 30 or 90 days";
+  starring your own page keeps it.
+- **A landing page** on the public site that explains folio to the people you invite.
 - **Link previews** for public artifacts; light and dark; works on phones.
 - **One binary, one SQLite file**, no external services required (email only for members).
 
@@ -171,7 +176,7 @@ folio login                      # asks for the URL and token (not echoed); save
 folio publish page.html --public --description "Quarterly numbers" --expires 7d
 cat page.html | folio publish - --title "From a pipe"
 folio update SLUG page.html      # new version; also --title --public=false --password p --description d
-folio list [QUERY]
+folio list [QUERY] [--starred]   # starred first; ★ marks your stars
 folio get SLUG [--html]
 folio delete SLUG [--yes]
 folio share SLUG EMAIL | unshare SLUG EMAIL | shares SLUG
@@ -249,6 +254,30 @@ and link-preview fetchers are not counted.
   for members' artifacts, never their content. Members are told on their Settings page.
 - Agents: MCP `get_artifact_stats`, `GET /api/v1/artifacts/SLUG/stats`, and `folio stats SLUG`
   return 30 days of daily rows plus totals.
+- **Overview:** the operator's **Analytics** tab (everyone, or one owner) and each member's
+  `/me/analytics` (their own pages only) show total views, visitors, a daily chart, the top pages
+  and referrers and the device split over 7, 30 or 90 days. Visitors there are summed per page and
+  day, so one person opening two pages counts twice.
+
+## Stars and cleanup
+
+- Star any page you can open from your dashboard: your own, and (for members) pages shared with
+  you. Stars are personal: nobody else sees them. Starred pages come first; the **Starred** button
+  filters the list.
+- Agents see your stars (`starred` in `list_artifacts`, `starred_only`; `GET
+  /api/v1/artifacts?starred=1`; `folio list --starred`) but cannot change them.
+- Pages are kept forever by default. Choose "Delete after 7, 30 or 90 days" when publishing on the
+  web, or `expires_in_days` / `--expires` from an agent or the CLI. The page shows when it will be
+  deleted; expired pages stop being served at once and are removed a week later.
+- **Starring your own page keeps it:** its expiry is removed. Unstarring does not bring it back.
+  Someone else's star (the operator's, or a share recipient's) never changes an expiry.
+
+## Landing page
+
+The public site's `/` explains folio to the people you invite, with screenshots and a **Sign in**
+button (or **Your pages** when signed in). It runs no scripts and shows no artifacts or account
+data. Without member features it says the site is private. `scripts/landing-shots` regenerates its
+screenshots from demo content.
 
 ## License
 

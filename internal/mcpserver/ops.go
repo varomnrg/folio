@@ -109,7 +109,7 @@ func (o Ops) Get(ctx context.Context, actor artifacts.Actor, in GetIn) (GetOut, 
 }
 
 // List returns the actor's artifacts, starred first, with the actor's own stars marked. Agents
-// read stars; they never write them (D69).
+// read stars; they never write them.
 func (o Ops) List(ctx context.Context, actor artifacts.Actor, query string, starredOnly bool) (ListOut, error) {
 	owner := store.AllOwners
 	if !actor.IsOperator() {

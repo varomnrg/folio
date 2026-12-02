@@ -12,7 +12,7 @@ import (
 	"github.com/varomnrg/folio/internal/store"
 )
 
-// Stars are personal (D69): the operator's are user 0, a member's their user ID. Lists put starred
+// Stars are personal: the operator's are user 0, a member's their user ID. Lists put starred
 // artifacts first; ?starred=1 keeps only them.
 
 // pinStarred moves starred items first (stable) and, when only is set, drops the rest.
@@ -67,7 +67,7 @@ type expiryNote struct {
 	Soon bool
 }
 
-// expiryNoteFor describes when an artifact is deleted, for detail pages (D69).
+// expiryNoteFor describes when an artifact is deleted, for detail pages.
 func expiryNoteFor(a store.Artifact, now time.Time, kept bool) *expiryNote {
 	if kept && a.ExpiresAt.IsZero() {
 		return &expiryNote{Text: "Starred: kept forever. Its expiry was removed."}

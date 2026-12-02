@@ -8,7 +8,7 @@ import (
 	"github.com/varomnrg/folio/internal/store"
 )
 
-// The analytics overview (D69): totals across artifacts for the operator (all owners, or one) and
+// The analytics overview: totals across artifacts for the operator (all owners, or one) and
 // for each member (their own only). Counts and titles only, never content.
 
 func overviewData(o stats.Overview, base string, extra string) map[string]any {

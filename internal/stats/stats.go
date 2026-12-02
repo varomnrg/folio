@@ -266,7 +266,7 @@ func (c *Counter) Report(ctx context.Context, slug string) (Report, error) {
 	return r, err
 }
 
-// Overview is the analytics overview across many artifacts (D69).
+// Overview is the analytics overview across many artifacts.
 type Overview struct {
 	Days      []Day
 	Range     int // days covered, today included

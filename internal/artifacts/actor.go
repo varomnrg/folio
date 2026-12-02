@@ -145,8 +145,8 @@ func (s *Service) ClearDataFor(ctx context.Context, actor Actor, slug string) er
 
 // StarFor stars or unstars slug for actor. The operator may star anything on its dashboard; a
 // member only their own artifacts and those currently shared with them. Anything else is
-// store.ErrNotFound, like an unknown slug. When the owner stars, any expiry is removed (D69:
-// starring keeps it); nobody else's star touches expiry.
+// store.ErrNotFound, like an unknown slug. When the owner stars, any expiry is removed (starring
+// keeps it); nobody else's star touches expiry.
 func (s *Service) StarFor(ctx context.Context, actor Actor, slug string, on bool) (cleared bool, err error) {
 	art, err := s.Store.Get(ctx, slug)
 	if err != nil {

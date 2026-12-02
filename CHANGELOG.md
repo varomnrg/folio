@@ -4,6 +4,23 @@ All notable changes. Versions follow [semantic versioning](https://semver.org/):
 `/api/v1` endpoints, CLI commands, MCP tools and parameters, `FOLIO_*` settings and the database
 are stable within a major version.
 
+## 1.1.0 (2026-12-02)
+
+### Added
+- **Stars:** star pages from the lists and detail pages; starred pages are pinned first, and a
+  Starred filter shows only them. Stars are personal. Agents read them (`starred`,
+  `starred_only`, `?starred=1`, `folio list --starred`) but cannot change them.
+- **Analytics overview:** an Analytics tab for the operator (everyone or one owner) and
+  `/me/analytics` for members, with totals, a daily chart, top pages and referrers, and the device
+  split over 7, 30 or 90 days.
+- **Opt-in cleanup:** "Delete after 7, 30 or 90 days" on the web publish form (default: never);
+  detail pages say when a page will be deleted, and lists flag pages expiring within a week.
+- **Landing page** on the public site's `/`, with screenshots and a Sign in button. No scripts.
+
+### Changed
+- Starring your own page removes its expiry ("starring keeps it").
+- Revoking a share also removes the recipient's star on it.
+
 ## 1.0.1 (2026-12-01)
 
 ### Added

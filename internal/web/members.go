@@ -99,7 +99,7 @@ func (a *App) memberRoutes(mux *http.ServeMux, s surface, origin string) {
 	mux.HandleFunc("GET /me/tokens", m.signedIn(true, m.tokens))
 	mux.HandleFunc("POST /me/tokens", m.sameOrigin(m.signedIn(true, m.tokenAction)))
 	mux.HandleFunc("GET /me/shared", m.signedIn(false, m.shared))
-	// Stars: any signed-in user, on their own artifacts and those shared with them (D69).
+	// Stars: any signed-in user, on their own artifacts and those shared with them.
 	mux.HandleFunc("POST /me/star/{slug}", m.sameOrigin(m.signedIn(false, m.star)))
 	mux.HandleFunc("GET /me/analytics", m.signedIn(true, m.analytics))
 	mux.HandleFunc("GET /me/settings", m.signedIn(false, m.settings))
@@ -311,7 +311,7 @@ func (m *member) publish(w http.ResponseWriter, r *http.Request, u store.User) {
 		}
 	}
 	in := artifacts.PublishInput{Title: r.FormValue("title"), Slug: r.FormValue("slug")}
-	// Delete after: never by default (D69); only 7, 30 or 90 days are offered.
+	// Delete after: never by default; only 7, 30 or 90 days are offered.
 	switch days, _ := strconv.Atoi(r.FormValue("days")); days {
 	case 7, 30, 90:
 		in.ExpiresInDays = days
