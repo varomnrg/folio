@@ -1,0 +1,59 @@
+{{template "head" .}}
+<body class="landing">
+<header class="bar">
+<span class="brand">folio</span><span class="role">self-hosted · open source</span>
+<span class="push"></span>
+{{if .Members}}{{if .SignedIn}}<a class="button sm" href="/me">Your pages</a>{{else}}<a class="button sm" href="/login">Sign in</a>{{end}}{{end}}
+</header>
+<main class="lp">
+<h1>What your AI makes,<br>as a link.</h1>
+<p class="lead">AI agents are great at producing reports, dashboards, checklists and notes, then leave them stuck in a chat window. <b>folio gives each one a web address</b>: open it on any device, share it with the right people, and update it later.</p>
+
+<ol class="flow" aria-label="How folio works">
+<li><div class="micro">1 · You ask</div><p>“Turn this into a page and publish it on folio.”</p></li>
+<li><div class="micro">2 · The agent publishes</div><p>Claude, ChatGPT, Cursor or any MCP app sends the page to folio.</p></li>
+<li><div class="micro">3 · You get a link</div><p class="url">folio…/a/sprint-42-review/</p><p>Private by default. Share or publish when ready.</p></li>
+</ol>
+
+<figure class="shot"><img src="{{asset "landing/sprint.jpg"}}" width="1280" height="800" alt="A sprint review dashboard published by an agent, open in folio"><figcaption>A sprint review an agent built from a ticket export, as a folio link.</figcaption></figure>
+
+<h2>What people use it for</h2>
+<ul class="uses">
+<li>A sprint or incident summary the team can open from a link <span class="muted">(instead of a pasted wall of text)</span></li>
+<li>An interactive checklist that remembers what everyone ticked</li>
+<li>A one-off dashboard or chart built from a spreadsheet</li>
+<li>Meeting notes or a design write-up in Markdown, rendered as a clean document</li>
+<li>A prototype or mock-up to click through on your phone</li>
+</ul>
+
+<div class="pair">
+<figure class="shot"><img src="{{asset "landing/incident.jpg"}}" width="1280" height="800" alt="An incident write-up in Markdown, rendered as a document"><figcaption>Markdown notes render as a clean document: tables, code, task lists.</figcaption></figure>
+<figure class="shot phone"><img src="{{asset "landing/checklist.jpg"}}" width="390" height="600" alt="A checklist on a phone with some items ticked"><figcaption>A checklist on a phone. Ticks are saved for everyone it's shared with.</figcaption></figure>
+</div>
+
+<h2>What it does</h2>
+<div class="cards">
+<div class="tile"><h3>Private by default</h3><p>Only you see a new page. Share it with specific people by email, or make it public when you choose.</p></div>
+<div class="tile"><h3>Versions</h3><p>Every update keeps the old version. Ask the agent to change it; the link stays the same.</p></div>
+<div class="tile"><h3>HTML or Markdown</h3><p>Rich interactive pages, or plain documents with tables and code that read well anywhere.</p></div>
+<div class="tile"><h3>Pages that remember</h3><p>Checklists and forms can save entries, and your agent can read them back.</p></div>
+<div class="tile"><h3>Safe to open</h3><p>Every page runs in a locked-down sandbox: it can't reach your account or other pages.</p></div>
+<div class="tile"><h3>View counts</h3><p>See whether anyone opened it. No cookies and no stored IP addresses.</p></div>
+</div>
+
+<figure class="shot"><img src="{{asset "landing/dashboard.jpg"}}" width="1280" height="640" alt="The folio dashboard listing artifacts with view counts"><figcaption>The dashboard: every page, who it belongs to, when it changed, and how often it was opened.</figcaption></figure>
+
+<h2>How to get started</h2>
+<ol class="start">
+<li><b>Get an invite</b> from the person who runs this folio. You sign in with your email, no password.</li>
+<li><b>Create an agent token</b> on your folio page (<code>Agent tokens</code>). It's shown once.</li>
+<li><b>Connect your agent</b>: the page has copy-paste steps for Claude Code, Claude Desktop, ChatGPT, Cursor and others, plus a <code>folio</code> command-line tool.</li>
+<li><b>Ask for a page.</b> “Publish this as a folio page” is enough.</li>
+</ol>
+{{if .Members}}<p class="cta">{{if .SignedIn}}<a class="button primary" href="/me">Your pages</a>{{else}}<a class="button primary" href="/login">Sign in to folio</a> <span class="muted">Already invited? Sign in with your email.</span>{{end}}</p>
+{{else}}<p class="cta muted">This folio is private. There is no sign-in on this site.</p>{{end}}
+
+<p class="note">folio is open source (MIT) and runs on its owner's own server, not a third-party cloud. Source and self-hosting guide: <a href="https://github.com/varomnrg/folio" rel="noopener">github.com/varomnrg/folio</a>.</p>
+</main>
+</body>
+</html>
