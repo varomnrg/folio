@@ -1,11 +1,11 @@
-:root { color-scheme: light dark; --ink: #1a1a19; --muted: #6b6a66; --line: #e4e3df; --paper: #fdfdfb; --code: #f4f3ef; --link: #1a1a19; }
+:root { color-scheme: light dark; --ink: #0b0c0d; --muted: #5f646c; --line: #e2e4e7; --paper: #ffffff; --code: #f5f6f6; --link: #2f6fec; }
 @media (prefers-color-scheme: dark) {
-  :root { --ink: #ecebe7; --muted: #9c9b96; --line: #33332f; --paper: #161615; --code: #1f1f1d; --link: #ecebe7; }
+  :root { --ink: #f7f8f8; --muted: #8a8f98; --line: #23252a; --paper: #010102; --code: #0f1011; --link: #6b9cf3; }
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--paper); color: var(--ink);
-  font: 17px/1.65 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  font: 17px/1.65 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; }
 .doc { max-width: 68ch; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; overflow-wrap: break-word; }
 h1, h2, h3, h4, h5, h6 { line-height: 1.25; margin: 2em 0 0.6em; font-weight: 650; }
 h1 { font-size: 2em; margin-top: 0; letter-spacing: -0.01em; }
@@ -24,9 +24,9 @@ li > ul, li > ol { margin: 0.25em 0 0; }
 ul.contains-task-list, li.task-list-item { list-style: none; }
 ul:has(> li > input[type=checkbox]) { list-style: none; padding-left: 0.4em; }
 li > input[type=checkbox] { margin: 0 0.5em 0 0; vertical-align: -1px; }
-code, kbd, pre { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.86em; }
-:not(pre) > code { background: var(--code); padding: 0.12em 0.35em; border-radius: 5px; }
-pre { background: var(--code); padding: 0.9em 1.1em; border-radius: 8px; overflow-x: auto; line-height: 1.5; }
+code, kbd, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.86em; }
+:not(pre) > code { background: var(--code); padding: 0.12em 0.35em; border-radius: 6px; }
+pre { background: var(--code); padding: 0.9em 1.1em; border-radius: 10px; border: 1px solid var(--line); overflow-x: auto; line-height: 1.5; }
 pre code { background: none; padding: 0; font-size: 1em; }
 pre.chroma { background: var(--code) !important; }
 table { border-collapse: collapse; display: block; overflow-x: auto; max-width: 100%; font-size: 0.94em; }

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/alecthomas/chroma/v2"
 	chromahtml "github.com/alecthomas/chroma/v2/formatters/html"
-	"github.com/alecthomas/chroma/v2/styles"
 	"github.com/yuin/goldmark"
 	highlighting "github.com/yuin/goldmark-highlighting/v2"
 	"github.com/yuin/goldmark/ast"
@@ -37,10 +37,35 @@ var md = goldmark.New(
 var codeCSS = sync.OnceValue(func() string {
 	var light, dark bytes.Buffer
 	f := chromahtml.New(chromahtml.WithClasses(true))
-	_ = f.WriteCSS(&light, styles.Get("github"))
-	_ = f.WriteCSS(&dark, styles.Get("github-dark"))
+	_ = f.WriteCSS(&light, calmStyle("folio-light", false))
+	_ = f.WriteCSS(&dark, calmStyle("folio-dark", true))
 	return light.String() + "@media (prefers-color-scheme: dark) {\n" + dark.String() + "}\n"
 })
+
+// calmStyle is the code palette: muted blue, violet, green and amber on the document's own surface.
+func calmStyle(name string, dark bool) *chroma.Style {
+	c := map[chroma.TokenType]string{
+		chroma.Comment: "italic #6b7280", chroma.Keyword: "#6d4fd6", chroma.KeywordType: "#0f7b8a",
+		chroma.LiteralString: "#1e7a3c", chroma.LiteralNumber: "#b25a00", chroma.NameFunction: "#2f6fec",
+		chroma.NameClass: "#2f6fec", chroma.NameBuiltin: "#0f7b8a", chroma.NameTag: "#6d4fd6",
+		chroma.NameAttribute: "#b25a00", chroma.NameConstant: "#b25a00", chroma.Operator: "#5f646c",
+		chroma.GenericDeleted: "#c42b2b", chroma.GenericInserted: "#1e7a3c", chroma.GenericHeading: "bold",
+	}
+	if dark {
+		c = map[chroma.TokenType]string{
+			chroma.Comment: "italic #8a8f98", chroma.Keyword: "#b69cf5", chroma.KeywordType: "#5ec4d4",
+			chroma.LiteralString: "#7fd196", chroma.LiteralNumber: "#e6b06a", chroma.NameFunction: "#6b9cf3",
+			chroma.NameClass: "#6b9cf3", chroma.NameBuiltin: "#5ec4d4", chroma.NameTag: "#b69cf5",
+			chroma.NameAttribute: "#e6b06a", chroma.NameConstant: "#e6b06a", chroma.Operator: "#a3a8b0",
+			chroma.GenericDeleted: "#eb7b7b", chroma.GenericInserted: "#7fd196", chroma.GenericHeading: "bold",
+		}
+	}
+	entries := chroma.StyleEntries{}
+	for t, v := range c {
+		entries[t] = v
+	}
+	return chroma.MustNewStyle(name, entries)
+}
 
 // Document renders Markdown source as a complete HTML document titled title.
 func Document(title string, source []byte) []byte {
