@@ -1,7 +1,15 @@
-/* folio theme: "Soft corners" — monospace ink on paper, 8px corners, light and dark.
-   Sets ui-sdk's theme tokens (vendor/ui-sdk/web.css) and folio's own. */
+/* folio theme tokens: near-black dark and clean white light, Geist Sans, one blue accent.
+   Sets ui-sdk's theme tokens (vendor/ui-sdk/web.css) and folio's own. Every colour has a light and
+   a dark value through light-dark(), so it follows color-scheme (system, or theme.js's choice). */
 @layer ui-sdk, folio;
 
+@font-face {
+  font-family: "Geist";
+  src: url("vendor/fonts/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
 @font-face {
   font-family: "Geist Mono";
   src: url("vendor/fonts/GeistMono-Variable.woff2") format("woff2");
@@ -13,39 +21,63 @@
 @layer folio {
   :root {
     color-scheme: light dark;
-    --paper: light-dark(#fafaf7, #18181a);
-    --ink: light-dark(#111111, #e8e8e3);
-    --muted: light-dark(#6f6f6a, #8f8f8a);
-    --line: light-dark(#e5e5df, #2a2a2d);
-    --field: light-dark(#ffffff, #1d1d20);
-    --soft: light-dark(#f0f0ea, #222225);
-    --danger: light-dark(#b91c1c, #f87171);
-    --radius: 8px;
-    --r-card: 12px;
-    --r-pill: 999px;
+    /* Surfaces: canvas, then four lifts. */
+    --canvas: light-dark(#ffffff, #010102);
+    --surface-1: light-dark(#f5f6f6, #0f1011);
+    --surface-2: light-dark(#eef0f1, #141516);
+    --surface-3: light-dark(#e6e8ea, #1c1d1f);
+    --surface-4: light-dark(#dfe2e5, #232427);
+    /* Hairlines */
+    --line: light-dark(#e2e4e7, #23252a);
+    --line-2: light-dark(#d3d6db, #34343a);
+    --line-3: light-dark(#c5c9cf, #3e3e44);
+    /* Text: ink is primary; 2 secondary; 3 tertiary (meta); 4 disabled and decorative. */
+    --ink: light-dark(#0b0c0d, #f7f8f8);
+    --ink-2: light-dark(#33363b, #d0d6e0);
+    --ink-3: light-dark(#5f646c, #8a8f98);
+    --ink-4: light-dark(#9a9fa7, #62666d);
+    /* The one accent. */
+    --primary: #2f6fec;
+    --primary-hover: light-dark(#255dcc, #4f86f0);
+    --on-primary: #ffffff;
+    --link: light-dark(#2f6fec, #6b9cf3);
+    --focus: color-mix(in oklab, #2f6fec 55%, transparent);
+    /* Status */
+    --success: light-dark(#1e8a39, #27a644);
+    --danger: light-dark(#c42b2b, #eb5757);
+    --edge: light-dark(none, inset 0 1px 0 rgb(255 255 255 / 0.04));
+    --shadow: 0 16px 40px -18px light-dark(rgb(15 20 30 / 0.28), rgb(0 0 0 / 0.9));
+
+    --radius: 8px; --r-xs: 4px; --r-sm: 6px; --r-card: 12px; --r-xl: 16px; --r-pill: 999px;
+    --sans: "Geist", -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
     --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
     /* Spacing scale: every gap is one of these. */
-    --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
-    --bar-h: 52px; --tabs-h: 42px; --control-h: 34px; --control-sm: 28px;
-    --shadow: 0 12px 30px -16px light-dark(rgb(0 0 0 / 0.35), rgb(0 0 0 / 0.8));
+    --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 96px;
+    --side-w: 232px; --bar-h: 48px; --control-h: 32px; --control-sm: 28px;
+
+    /* Former names, kept as aliases so every page shares one palette. */
+    --paper: var(--canvas);
+    --field: var(--surface-1);
+    --soft: var(--surface-2);
+    --muted: var(--ink-3);
 
     /* ui-sdk tokens */
-    --ui-background: var(--paper);
+    --ui-background: var(--canvas);
     --ui-foreground: var(--ink);
-    --ui-muted: var(--soft);
-    --ui-muted-foreground: var(--muted);
+    --ui-muted: var(--surface-2);
+    --ui-muted-foreground: var(--ink-3);
     --ui-border: var(--line);
-    --ui-input: var(--line);
-    --ui-primary: var(--ink);
-    --ui-primary-foreground: var(--paper);
+    --ui-input: var(--line-2);
+    --ui-primary: var(--primary);
+    --ui-primary-foreground: var(--on-primary);
     --ui-destructive: var(--danger);
-    --ui-ring: light-dark(#d6d6cf, #3a3a3e);
-    --ui-ring-border: var(--ink);
-    --ui-overlay: light-dark(rgb(250 250 247 / 0.7), rgb(0 0 0 / 0.6));
-    --ui-shadow: 0 12px 30px -16px light-dark(rgb(0 0 0 / 0.35), rgb(0 0 0 / 0.8));
+    --ui-ring: var(--focus);
+    --ui-ring-border: var(--primary);
+    --ui-overlay: light-dark(rgb(255 255 255 / 0.7), rgb(0 0 0 / 0.7));
+    --ui-shadow: var(--shadow);
     --ui-radius: var(--radius);
     --ui-font-size: 0.875rem;
-    --ui-font-sans: var(--mono);
+    --ui-font-sans: var(--sans);
     --ui-font-mono: var(--mono);
   }
 

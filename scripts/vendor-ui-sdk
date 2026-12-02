@@ -60,7 +60,8 @@ done
 cp "$ui/web.css" "$out/ui-sdk/web.css"
 cp "$tmp/@ui-sdk/web/package/LICENSE" "$out/licenses/ui-sdk-LICENSE"
 
-# Geist Mono variable font.
+# Geist Sans and Geist Mono variable fonts.
+cp "$tmp/geist/package/dist/fonts/geist-sans/Geist-Variable.woff2" "$out/fonts/"
 cp "$tmp/geist/package/dist/fonts/geist-mono/GeistMono-Variable.woff2" "$out/fonts/"
 cp "$tmp/geist/package/LICENSE.txt" "$out/licenses/geist-LICENSE"
 

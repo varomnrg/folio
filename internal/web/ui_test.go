@@ -102,7 +102,7 @@ func TestUI_S8_StaticAssets(t *testing.T) {
 		}
 	}
 	version := strings.Split(refs[0], "/")[2]
-	for _, p := range []string{"/static/000000000000/folio.css", "/static/" + version + "/nope.css", "/static/" + version + "/templates/head.html"} {
+	for _, p := range []string{"/static/000000000000/css/base.css", "/static/" + version + "/nope.css", "/static/" + version + "/templates/head.html"} {
 		if r := get(t, e.private.URL+p); r.status != 404 {
 			t.Fatalf("%s: %d", p, r.status)
 		}
