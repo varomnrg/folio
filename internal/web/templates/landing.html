@@ -1,23 +1,49 @@
 {{template "head" .}}
 <body class="landing">
-<header class="bar">
-<span class="brand">folio</span><span class="role">self-hosted · open source</span>
-<span class="push"></span>
+<header class="lp-nav">
+<a class="brand" href="/"><span class="mark"></span>folio</a>
+<span class="sp"></span>
+<a class="l" href="#how">How it works</a>
+<a class="l" href="/agent-guide.md">Agent guide</a>
+<a class="l" href="https://github.com/varomnrg/folio" rel="noopener">GitHub</a>
 {{if .Members}}{{if .SignedIn}}<a class="button sm" href="/me">Your pages</a>{{else}}<a class="button sm" href="/login">Sign in</a>{{end}}{{end}}
 </header>
 <main class="lp">
-<h1>What your AI makes,<br>as a link.</h1>
+<section class="hero">
+<span class="eyebrow"><i></i>Self-hosted · open source</span>
+<h1>A page for whatever<br>your agent makes.</h1>
 <p class="lead">AI agents are great at producing reports, dashboards, checklists and notes, then leave them stuck in a chat window. <b>folio gives each one a web address</b>: open it on any device, share it with the right people, and update it later.</p>
+<div class="cta">
+{{if .Members}}{{if .SignedIn}}<a class="button primary lg" href="/me">Your pages</a>{{else}}<a class="button primary lg" href="/login">Sign in to folio</a>{{end}}{{else}}<span class="private-note">This folio is private. There is no sign-in on this site.</span>{{end}}
+<a class="button lg" href="/agent-guide.md">Read the agent guide</a>
+</div>
+</section>
 
-<ol class="flow" aria-label="How folio works">
-<li><div class="micro">1 · You ask</div><p>“Turn this into a page and publish it on folio.”</p></li>
-<li><div class="micro">2 · The agent publishes</div><p>Claude, ChatGPT, Cursor or any MCP app sends the page to folio.</p></li>
-<li><div class="micro">3 · You get a link</div><p class="url">folio…/a/sprint-42-review/</p><p>Private by default. Share or publish when ready.</p></li>
+<figure class="shot-frame"><div class="inner"><img src="{{asset "landing/sprint.jpg"}}" width="1280" height="800" alt="A sprint review dashboard published by an agent, open in folio"></div><figcaption>A sprint review an agent built from a ticket export, as a folio link.</figcaption></figure>
+
+<section class="lp-section" id="how">
+<h2>Three steps. <span>No copy-paste.</span></h2>
+<ol class="steps" aria-label="How folio works">
+<li class="fcard"><div class="n">01</div><h3>You ask</h3><p class="q">“Turn this into a page and publish it on folio.”</p></li>
+<li class="fcard"><div class="n">02</div><h3>The agent publishes</h3><p>Claude, ChatGPT, Cursor or any MCP app sends the page to folio.</p></li>
+<li class="fcard"><div class="n">03</div><h3>You get a link</h3><p><code>folio…/a/sprint-42-review/</code><br>Private by default. Share or publish when ready.</p></li>
 </ol>
+</section>
 
-<figure class="shot"><img src="{{asset "landing/sprint.jpg"}}" width="1280" height="800" alt="A sprint review dashboard published by an agent, open in folio"><figcaption>A sprint review an agent built from a ticket export, as a folio link.</figcaption></figure>
+<section class="lp-section">
+<h2>What it does. <span>Private until you say so.</span></h2>
+<div class="feat">
+<div class="fcard"><div class="ic">{{template "icon" "lock"}}</div><h3>Private by default</h3><p>Only you see a new page. Share it with specific people by email, or make it public when you choose.</p></div>
+<div class="fcard"><div class="ic">{{template "icon" "history"}}</div><h3>Versions</h3><p>Every update keeps the old version. Ask the agent to change it; the link stays the same.</p></div>
+<div class="fcard"><div class="ic">{{template "icon" "file-text"}}</div><h3>HTML or Markdown</h3><p>Rich interactive pages, or plain documents with tables and code that read well anywhere.</p></div>
+<div class="fcard"><div class="ic">{{template "icon" "square-check"}}</div><h3>Pages that remember</h3><p>Checklists and forms can save entries, and your agent can read them back.</p></div>
+<div class="fcard"><div class="ic">{{template "icon" "shield"}}</div><h3>Safe to open</h3><p>Every page runs in a locked-down sandbox: it can't reach your account or other pages.</p></div>
+<div class="fcard"><div class="ic">{{template "icon" "eye"}}</div><h3>View counts</h3><p>See whether anyone opened it. No cookies and no stored IP addresses.</p></div>
+</div>
+</section>
 
-<h2>What people use it for</h2>
+<section class="lp-section">
+<h2>What people use it for.</h2>
 <ul class="uses">
 <li>A sprint or incident summary the team can open from a link <span class="muted">(instead of a pasted wall of text)</span></li>
 <li>An interactive checklist that remembers what everyone ticked</li>
@@ -25,25 +51,15 @@
 <li>Meeting notes or a design write-up in Markdown, rendered as a clean document</li>
 <li>A prototype or mock-up to click through on your phone</li>
 </ul>
-
 <div class="pair">
 <figure class="shot"><img src="{{asset "landing/incident.jpg"}}" width="1280" height="800" alt="An incident write-up in Markdown, rendered as a document"><figcaption>Markdown notes render as a clean document: tables, code, task lists.</figcaption></figure>
 <figure class="shot phone"><img src="{{asset "landing/checklist.jpg"}}" width="390" height="600" alt="A checklist on a phone with some items ticked"><figcaption>A checklist on a phone. Ticks are saved for everyone it's shared with.</figcaption></figure>
 </div>
-
-<h2>What it does</h2>
-<div class="cards">
-<div class="tile"><h3>Private by default</h3><p>Only you see a new page. Share it with specific people by email, or make it public when you choose.</p></div>
-<div class="tile"><h3>Versions</h3><p>Every update keeps the old version. Ask the agent to change it; the link stays the same.</p></div>
-<div class="tile"><h3>HTML or Markdown</h3><p>Rich interactive pages, or plain documents with tables and code that read well anywhere.</p></div>
-<div class="tile"><h3>Pages that remember</h3><p>Checklists and forms can save entries, and your agent can read them back.</p></div>
-<div class="tile"><h3>Safe to open</h3><p>Every page runs in a locked-down sandbox: it can't reach your account or other pages.</p></div>
-<div class="tile"><h3>View counts</h3><p>See whether anyone opened it. No cookies and no stored IP addresses.</p></div>
-</div>
-
 <figure class="shot"><img src="{{asset "landing/dashboard.jpg"}}" width="1280" height="640" alt="The folio dashboard listing artifacts with view counts"><figcaption>The dashboard: every page, who it belongs to, when it changed, and how often it was opened.</figcaption></figure>
+</section>
 
-<h2>How to get started</h2>
+<section class="lp-section">
+<h2>How to get started.</h2>
 <ol class="start">
 <li><b>Get an invite</b> from the person who runs this folio. You sign in with your email, no password.</li>
 <li><b>Create an agent token</b> on your folio page (<code>Agent tokens</code>). It's shown once.</li>
@@ -51,10 +67,15 @@
 <li><b>Ask for a page.</b> “Publish this as a folio page” is enough.</li>
 </ol>
 <p class="muted">Using an AI agent to set things up? Give it the <a href="/agent-guide.md">agent guide</a>: “Read {{.Base}}/agent-guide.md and help me set up folio.”</p>
-{{if .Members}}<p class="cta">{{if .SignedIn}}<a class="button primary" href="/me">Your pages</a>{{else}}<a class="button primary" href="/login">Sign in to folio</a> <span class="muted">Already invited? Sign in with your email.</span>{{end}}</p>
-{{else}}<p class="cta muted">This folio is private. There is no sign-in on this site.</p>{{end}}
+</section>
 
-<p class="note">folio is open source (MIT) and runs on its owner's own server, not a third-party cloud. Source and self-hosting guide: <a href="https://github.com/varomnrg/folio" rel="noopener">github.com/varomnrg/folio</a>.</p>
+{{if .Members}}{{if not .SignedIn}}<div class="cta-banner">
+<div><h2>Already invited?</h2><p>Sign in with your email. No password.</p></div>
+<span class="sp"></span>
+<a class="button primary lg" href="/login">Sign in to folio</a>
+</div>{{end}}{{end}}
+
+<footer class="lp-foot"><span>folio is open source (MIT) and runs on its owner's own server, not a third-party cloud.</span><span class="sp"></span><a href="https://github.com/varomnrg/folio" rel="noopener">GitHub</a><a href="/agent-guide.md">Agent guide</a></footer>
 </main>
 </body>
 </html>
