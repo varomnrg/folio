@@ -4,10 +4,11 @@
 <main class="page">
 <div class="title-row"><h1>Shared with me</h1></div>
 {{if .Rows}}
-<div class="list-head"><span class="grow">Artifact</span><span class="col">From</span><span class="col">Shared</span><span class="side w85"></span></div>
+<div class="list-head"><span class="star-col" aria-hidden="true"></span><span class="grow">Artifact</span><span class="col">From</span><span class="col">Shared</span><span class="side w85"></span></div>
 <div class="rows">
 {{range .Rows}}
-<div class="row">
+<div class="row{{if .Starred}} starred{{end}}">
+{{template "star" (dict "Slug" .Slug "Starred" .Starred "Action" (printf "/me/star/%s" .Slug) "Back" "/me/shared")}}
 <div class="grow"><a class="t" href="/a/{{.Slug}}/">{{.Title}}</a><div class="m">from {{.From}} · {{.Ago}}</div></div>
 <span class="col">{{.From}}</span>
 <span class="col">{{.Ago}}</span>

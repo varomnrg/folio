@@ -48,7 +48,7 @@ const usage = `usage: folio [serve | <command>]
 commands:
   publish FILE|-  [--slug s] [--title t] [--public] [--password p] [--expires 7d] [--description d] [--markdown]
   update SLUG [FILE|-] [--title t] [--public=bool] [--password p] [--expires 7d] [--description d] [--markdown]
-  list [QUERY]
+  list [QUERY] [--starred]
   get SLUG [--html] [--version n]
   stats SLUG
   delete SLUG [--yes]
@@ -83,7 +83,7 @@ func (c *client) run(args []string) error {
 	var f struct {
 		slug, title, password, expires, description string
 		public                                      string
-		html, yes, markdown, clear                  bool
+		html, yes, markdown, clear, starred         bool
 		version                                     int
 	}
 	switch cmd {
@@ -106,7 +106,9 @@ func (c *client) run(args []string) error {
 		fs.BoolVar(&f.yes, "yes", false, "do not ask")
 	case "data":
 		fs.BoolVar(&f.clear, "clear", false, "delete all saved data")
-	case "list", "share", "unshare", "shares", "stats":
+	case "list":
+		fs.BoolVar(&f.starred, "starred", false, "only starred artifacts")
+	case "share", "unshare", "shares", "stats":
 	default:
 		return fmt.Errorf("unknown command %q\n%s", cmd, usage)
 	}
@@ -221,7 +223,11 @@ func (c *client) run(args []string) error {
 		var out struct {
 			Artifacts []map[string]any `json:"artifacts"`
 		}
-		if err := api("GET", "/api/v1/artifacts?q="+url.QueryEscape(q), nil, &out); err != nil {
+		path := "/api/v1/artifacts?q=" + url.QueryEscape(q)
+		if f.starred {
+			path += "&starred=1"
+		}
+		if err := api("GET", path, nil, &out); err != nil {
 			return err
 		}
 		return c.show(out, func() string {
@@ -231,7 +237,11 @@ func (c *client) run(args []string) error {
 				if a["public"] == true {
 					vis = "public"
 				}
-				fmt.Fprintf(&b, "%s\t%s\tv%v\t%s\n", a["slug"], vis, a["version"], a["title"])
+				star := ""
+				if a["starred"] == true {
+					star = "\t★"
+				}
+				fmt.Fprintf(&b, "%s\t%s\tv%v\t%s%s\n", a["slug"], vis, a["version"], a["title"], star)
 			}
 			return strings.TrimRight(b.String(), "\n")
 		})

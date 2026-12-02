@@ -265,3 +265,63 @@ func (c *Counter) Report(ctx context.Context, slug string) (Report, error) {
 	}
 	return r, err
 }
+
+// Overview is the analytics overview across many artifacts (D69).
+type Overview struct {
+	Days      []Day
+	Range     int // days covered, today included
+	Views     int
+	Visitors  int // summed per artifact and day: one person opening two pages counts twice
+	Phone     int
+	Desktop   int
+	Top       []store.TopArtifact
+	Referrers []store.RefStats
+}
+
+// OverviewRanges are the offered ranges; anything else becomes Window.
+var OverviewRanges = []int{7, 30, 90}
+
+// Overview flushes and returns the totals of owner's artifacts over the last days days.
+func (c *Counter) Overview(ctx context.Context, owner int64, days int) (Overview, error) {
+	if days != 7 && days != 30 && days != 90 {
+		days = Window
+	}
+	if err := c.Flush(ctx); err != nil {
+		return Overview{}, err
+	}
+	today := c.st.Now().UTC()
+	from := store.Day(today.AddDate(0, 0, -(days - 1)))
+	rows, err := c.st.OverviewDays(ctx, owner, from)
+	if err != nil {
+		return Overview{}, err
+	}
+	by := map[string]store.DayStats{}
+	for _, r := range rows {
+		by[r.Day] = r
+	}
+	o := Overview{Range: days, Days: make([]Day, 0, days)}
+	peak := 0
+	for i := days - 1; i >= 0; i-- {
+		day := store.Day(today.AddDate(0, 0, -i))
+		d, ok := by[day]
+		if !ok {
+			d = store.DayStats{Day: day}
+		}
+		o.Days = append(o.Days, Day{DayStats: d})
+		peak = max(peak, d.Views)
+		o.Views += d.Views
+		o.Visitors += d.Visitors
+		o.Phone += d.Phone
+		o.Desktop += d.Desktop
+	}
+	for i := range o.Days {
+		if v := o.Days[i].Views; v > 0 {
+			o.Days[i].Level = max(1, (v*20+peak/2)/peak)
+		}
+	}
+	if o.Top, err = c.st.OverviewTop(ctx, owner, from, 10); err != nil {
+		return Overview{}, err
+	}
+	o.Referrers, err = c.st.OverviewReferrers(ctx, owner, from)
+	return o, err
+}

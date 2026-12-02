@@ -30,9 +30,12 @@ func (s *Store) AddShare(ctx context.Context, slug string, recipientID, senderID
 	return n == 1, nil
 }
 
-// RemoveShare revokes a share.
+// RemoveShare revokes a share, and the recipient's star on it.
 func (s *Store) RemoveShare(ctx context.Context, slug string, recipientID int64) error {
-	_, err := s.db.ExecContext(ctx, "DELETE FROM shares WHERE artifact_slug = ? AND recipient_id = ?", slug, recipientID)
+	if _, err := s.db.ExecContext(ctx, "DELETE FROM shares WHERE artifact_slug = ? AND recipient_id = ?", slug, recipientID); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, "DELETE FROM stars WHERE slug = ? AND user_id = ? AND user_id <> 0", slug, recipientID)
 	return err
 }
 

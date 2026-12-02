@@ -152,7 +152,13 @@ func (s *Store) BumpEpoch(ctx context.Context, id int64) error {
 
 // DeleteUser removes a user and, by cascade, their artifacts, versions, tokens, sessions and shares.
 func (s *Store) DeleteUser(ctx context.Context, id int64) error {
-	_, err := s.db.ExecContext(ctx, "DELETE FROM users WHERE id = ?", id)
+	if _, err := s.db.ExecContext(ctx, "DELETE FROM users WHERE id = ?", id); err != nil {
+		return err
+	}
+	if id == 0 {
+		return nil
+	}
+	_, err := s.db.ExecContext(ctx, "DELETE FROM stars WHERE user_id = ?", id)
 	return err
 }
 

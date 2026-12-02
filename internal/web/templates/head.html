@@ -29,6 +29,7 @@
 </header>
 <nav class="tabs" aria-label="Sections">
 <a href="/"{{if eq .Tab "artifacts"}} aria-current="page"{{end}}>Artifacts</a>
+<a href="/analytics"{{if eq .Tab "analytics"}} aria-current="page"{{end}}>Analytics</a>
 {{if .Members}}<a href="/users"{{if eq .Tab "users"}} aria-current="page"{{end}}>Users{{if .UserCount}} <span class="count">{{.UserCount}}</span>{{end}}</a>{{end}}
 <a href="/connect"{{if eq .Tab "connect"}} aria-current="page"{{end}}>Connect</a>
 </nav>{{end}}
@@ -52,7 +53,8 @@
 </details>
 </header>
 <nav class="tabs" aria-label="Sections">
-{{if .Member}}<a href="/me"{{if eq .Tab "artifacts"}} aria-current="page"{{end}}>Artifacts</a>{{end}}
+{{if .Member}}<a href="/me"{{if eq .Tab "artifacts"}} aria-current="page"{{end}}>Artifacts</a>
+<a href="/me/analytics"{{if eq .Tab "analytics"}} aria-current="page"{{end}}>Analytics</a>{{end}}
 <a href="/me/shared"{{if eq .Tab "shared"}} aria-current="page"{{end}}>Shared with me{{if .Unseen}} <span class="count">{{.Unseen}}</span>{{end}}</a>
 {{if .Member}}<a href="/me/tokens"{{if eq .Tab "tokens"}} aria-current="page"{{end}}>Agent tokens</a>{{end}}
 <a href="/me/settings"{{if eq .Tab "settings"}} aria-current="page"{{end}}>Settings</a>

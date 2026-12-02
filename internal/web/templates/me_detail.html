@@ -4,6 +4,7 @@
 <main class="page">
 <p class="crumbs"><a href="/me">Artifacts</a> / {{.A.Slug}}</p>
 <div class="title-row">
+{{template "star" (dict "Slug" .A.Slug "Starred" .Starred "Action" (printf "/me/star/%s" .A.Slug) "Back" (printf "/me/a/%s" .A.Slug))}}
 <h1>{{.A.Title}}</h1>
 {{if .A.Expired}}<span class="badge expired">expired</span>{{end}}
 {{if .A.Public}}<span class="badge public">{{template "icon" "globe"}}public</span>{{end}}
@@ -11,6 +12,7 @@
 <div class="actions">{{template "downloads" .A}}<a class="button" href="/a/{{.A.Slug}}/">{{template "icon" "external-link"}}Open</a></div>
 </div>
 
+{{template "expiry" .}}
 {{if .A.Locked}}<div class="notice warn">{{template "icon" "lock"}}<span>The operator made this artifact private. You can still view, update and share it privately, but you can't make it public.</span></div>{{end}}
 <div class="card tight links">
 <div class="link-field"><label for="link">Link</label><input id="link" readonly value="{{.A.URL}}"><button type="button" class="js-only" data-copy="{{.A.URL}}">{{template "icon" "copy"}}Copy</button></div>

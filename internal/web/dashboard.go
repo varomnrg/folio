@@ -144,13 +144,19 @@ func (d *dashboard) index(w http.ResponseWriter, r *http.Request) {
 		Readable bool // the operator may open it (own, or a member's public one)
 		Disabled bool // owner disabled
 		Views    int  // last 30 days
+		Soon     string
 	}
 	views := d.app.viewTotals(r)
+	stars, _ := d.app.Svc.Store.Starred(r.Context(), artifacts.Operator.UserID)
+	onlyStarred := r.URL.Query().Get("starred") == "1"
+	list = pinStarred(list, func(a store.Artifact) bool { return stars[a.Slug] }, onlyStarred)
 	rows := make([]row, 0, len(list))
 	public, expiring := 0, 0
 	for _, a := range list {
-		rows = append(rows, row{Info: d.app.Svc.InfoOf(a), Ago: ago(now, a.UpdatedAt),
-			Readable: artifacts.Operator.CanReadContent(a), Disabled: !a.OwnerActive, Views: views[a.Slug]})
+		info := d.app.Svc.InfoOf(a)
+		info.Starred = stars[a.Slug]
+		rows = append(rows, row{Info: info, Ago: ago(now, a.UpdatedAt),
+			Readable: artifacts.Operator.CanReadContent(a), Disabled: !a.OwnerActive, Views: views[a.Slug], Soon: expiresSoon(a, now)})
 		if a.Public {
 			public++
 		}
@@ -161,7 +167,8 @@ func (d *dashboard) index(w http.ResponseWriter, r *http.Request) {
 	data := map[string]any{
 		"Title": "Artifacts", "Rows": rows, "Query": q, "PublicEnabled": d.app.Svc.PublicBase != "",
 		"Total": len(rows), "PublicCount": public, "ExpiringSoon": expiring,
-		"Owner": r.URL.Query().Get("owner"),
+		"Owner": r.URL.Query().Get("owner"), "OnlyStarred": onlyStarred,
+		"Back": r.URL.RequestURI(),
 	}
 	d.shell(r, "artifacts", data)
 	if d.app.membersOn() {
@@ -190,6 +197,8 @@ func (d *dashboard) detail(w http.ResponseWriter, r *http.Request) {
 		"ConfirmDelete": r.URL.Query().Get("confirm") == "delete",
 		"Member":        art.OwnerID != 0, "Readable": artifacts.Operator.CanReadContent(art), "OwnerActive": art.OwnerActive,
 		"VersionCount": len(versions),
+		"Starred":      d.app.Svc.Store.IsStarred(r.Context(), artifacts.Operator.UserID, art.Slug),
+		"ExpiryNote":   expiryNoteFor(art, d.app.now(), r.URL.Query().Get("kept") == "1"),
 	}
 	d.shell(r, "artifacts", data)
 	d.app.addStats(r, art.Slug, data)
@@ -217,6 +226,10 @@ func (d *dashboard) action(w http.ResponseWriter, r *http.Request) {
 	art, err := d.app.Svc.Store.Get(r.Context(), slug)
 	if err != nil {
 		d.app.notFound(w)
+		return
+	}
+	if act := r.PostFormValue("action"); act == "star" || act == "unstar" {
+		d.app.starAction(w, r, artifacts.Operator, slug, act == "star", "/manage/"+slug, func() { d.app.notFound(w) })
 		return
 	}
 	if art.OwnerID != 0 {

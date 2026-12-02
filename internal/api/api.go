@@ -157,7 +157,7 @@ func (h *handler) decode(w http.ResponseWriter, r *http.Request, v any) bool {
 }
 
 func (h *handler) list(w http.ResponseWriter, r *http.Request, actor artifacts.Actor, _ string) {
-	out, err := h.ops.List(r.Context(), actor, r.URL.Query().Get("q"))
+	out, err := h.ops.List(r.Context(), actor, r.URL.Query().Get("q"), r.URL.Query().Get("starred") == "1")
 	respond(w, http.StatusOK, out, err)
 }
 

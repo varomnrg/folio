@@ -4,6 +4,7 @@
 <main class="page">
 <p class="crumbs"><a href="/">Artifacts</a> / {{.A.Slug}}</p>
 <div class="title-row">
+{{template "star" (dict "Slug" .A.Slug "Starred" .Starred "Action" (printf "/api/artifacts/%s" .A.Slug) "Back" (printf "/manage/%s" .A.Slug))}}
 <h1>{{.A.Title}}</h1>
 {{if .A.Expired}}<span class="badge expired">expired</span>{{end}}
 {{if .A.Public}}<span class="badge public">{{template "icon" "globe"}}public</span>{{end}}
@@ -12,6 +13,7 @@
 {{if .Readable}}<div class="actions">{{template "downloads" .A}}<a class="button" href="/a/{{.A.Slug}}/">{{template "icon" "external-link"}}Open</a></div>{{end}}
 </div>
 
+{{template "expiry" .}}
 {{if .Member}}
 <section class="card">
 <p class="mb4"><b>Owned by {{.A.Owner}}</b>{{if not .OwnerActive}} <span class="badge">disabled</span>{{end}}.

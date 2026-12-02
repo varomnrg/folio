@@ -18,6 +18,15 @@
 {{end}}
 
 {{/* Download links. Input: artifacts.Info. */}}
+{{/* Star toggle. Input: dict-like map with .Slug .Starred .Action (POST URL) .Back. */}}
+{{define "star"}}<form method="post" action="{{.Action}}" class="star-form"><input type="hidden" name="back" value="{{.Back}}"><button class="ghost sm icon star{{if .Starred}} on{{end}}" name="action" value="{{if .Starred}}unstar{{else}}star{{end}}" aria-pressed="{{if .Starred}}true{{else}}false{{end}}" aria-label="{{if .Starred}}Unstar{{else}}Star{{end}} {{.Slug}}" title="{{if .Starred}}Starred{{else}}Star{{end}}">{{template "icon" "star"}}</button></form>{{end}}
+
+{{/* Starred filter link. Input: .Starred (bool), .Base (list path). */}}
+{{define "starfilter"}}{{if .Starred}}<a class="button sm on" href="{{.Base}}" aria-pressed="true">{{template "icon" "star"}}Starred</a>{{else}}<a class="button ghost sm" href="{{.Base}}?starred=1" aria-pressed="false">{{template "icon" "star"}}Starred</a>{{end}}{{end}}
+
+{{/* Expiry line for detail pages. Input: .A (Info), .Now. */}}
+{{define "expiry"}}{{with .ExpiryNote}}<p class="notice{{if .Soon}} warn{{end}}" role="status">{{template "icon" "history"}}<span>{{.Text}}</span></p>{{end}}{{end}}
+
 {{define "downloads"}}<a class="button ghost" href="/a/{{.Slug}}/download" download>{{template "icon" "download"}}Download</a>{{if eq .Format "markdown"}}<a class="button ghost hide-sm" href="/a/{{.Slug}}/download.md" download>.md</a>{{end}}{{end}}
 
 {{/* Saved data. Input: .Data ([]store.DataEntry or nil), .DataAction, .A. */}}

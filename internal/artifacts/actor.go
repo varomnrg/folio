@@ -143,6 +143,27 @@ func (s *Service) ClearDataFor(ctx context.Context, actor Actor, slug string) er
 	return s.Store.ClearData(ctx, slug)
 }
 
+// StarFor stars or unstars slug for actor. The operator may star anything on its dashboard; a
+// member only their own artifacts and those currently shared with them. Anything else is
+// store.ErrNotFound, like an unknown slug. When the owner stars, any expiry is removed (D69:
+// starring keeps it); nobody else's star touches expiry.
+func (s *Service) StarFor(ctx context.Context, actor Actor, slug string, on bool) (cleared bool, err error) {
+	art, err := s.Store.Get(ctx, slug)
+	if err != nil {
+		return false, err
+	}
+	if !actor.IsOperator() && !actor.Owns(art) {
+		if ok, err := s.Store.HasShare(ctx, slug, actor.UserID); err != nil || !ok {
+			return false, store.ErrNotFound
+		}
+	}
+	if !on {
+		return false, s.Store.Unstar(ctx, actor.UserID, slug)
+	}
+	clear := actor.Owns(art) && !art.ExpiresAt.IsZero()
+	return clear, s.Store.Star(ctx, actor.UserID, slug, clear)
+}
+
 // DeleteAs deletes an artifact actor owns. The operator deletes members' artifacts only via the dashboard.
 func (s *Service) DeleteAs(ctx context.Context, actor Actor, dashboard bool, slug string) error {
 	art, err := s.Store.Get(ctx, slug)

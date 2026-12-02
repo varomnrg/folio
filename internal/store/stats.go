@@ -107,3 +107,76 @@ func (s *Store) ViewTotalsSince(ctx context.Context, from string) (map[string]in
 	}
 	return out, rows.Err()
 }
+
+// Owners filter the overview like List: AllOwners, OperatorOwner, or one member's ID.
+
+// OverviewDays returns daily totals across the owner's artifacts from day (inclusive).
+func (s *Store) OverviewDays(ctx context.Context, owner int64, from string) ([]DayStats, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT v.day, SUM(v.views), SUM(v.visitors), SUM(v.phone), SUM(v.desktop)
+		FROM views_daily v JOIN artifacts a ON a.slug = v.slug
+		WHERE v.day >= ? AND (? = -1 OR coalesce(a.owner_id, 0) = ?)
+		GROUP BY v.day ORDER BY v.day`, from, owner, owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []DayStats
+	for rows.Next() {
+		var d DayStats
+		if err := rows.Scan(&d.Day, &d.Views, &d.Visitors, &d.Phone, &d.Desktop); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// TopArtifact is one row of the overview's top list.
+type TopArtifact struct {
+	Slug     string
+	Title    string
+	Owner    string // member handle; empty for the operator
+	Views    int
+	Visitors int
+}
+
+// OverviewTop returns the owner's most viewed artifacts from day (inclusive).
+func (s *Store) OverviewTop(ctx context.Context, owner int64, from string, limit int) ([]TopArtifact, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT a.slug, a.title, coalesce(u.handle, ''), SUM(v.views) AS n, SUM(v.visitors)
+		FROM views_daily v JOIN artifacts a ON a.slug = v.slug LEFT JOIN users u ON u.id = a.owner_id
+		WHERE v.day >= ? AND (? = -1 OR coalesce(a.owner_id, 0) = ?)
+		GROUP BY a.slug HAVING n > 0 ORDER BY n DESC, a.slug LIMIT ?`, from, owner, owner, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []TopArtifact
+	for rows.Next() {
+		var t TopArtifact
+		if err := rows.Scan(&t.Slug, &t.Title, &t.Owner, &t.Views, &t.Visitors); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// OverviewReferrers returns the referring domains across the owner's artifacts from day (inclusive).
+func (s *Store) OverviewReferrers(ctx context.Context, owner int64, from string) ([]RefStats, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT r.domain, SUM(r.views) AS n FROM referrers_daily r JOIN artifacts a ON a.slug = r.slug
+		WHERE r.day >= ? AND (? = -1 OR coalesce(a.owner_id, 0) = ?)
+		GROUP BY r.domain ORDER BY n DESC, r.domain LIMIT 10`, from, owner, owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []RefStats
+	for rows.Next() {
+		var r RefStats
+		if err := rows.Scan(&r.Domain, &r.Views); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}

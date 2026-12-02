@@ -31,7 +31,7 @@ type publishIn struct {
 	Slug          string `json:"slug,omitempty" jsonschema:"Optional readable slug; a taken slug gets -2, -3, ..."`
 	Public        bool   `json:"public,omitempty" jsonschema:"Make it readable by anyone on the internet. Default false. Only when the user asks to share it publicly"`
 	Password      string `json:"password,omitempty" jsonschema:"Optional password viewers must enter"`
-	ExpiresInDays int    `json:"expires_in_days,omitempty" jsonschema:"Optional lifetime in days; default keeps it forever"`
+	ExpiresInDays int    `json:"expires_in_days,omitempty" jsonschema:"Optional lifetime in days (for example 7, 30 or 90); by default it is kept forever. If the user stars it, the expiry is removed"`
 	Description   string `json:"description,omitempty" jsonschema:"Optional one-sentence summary (at most 300 characters) shown in link previews of public artifacts"`
 }
 
@@ -74,7 +74,8 @@ type dataEntry struct {
 }
 
 type listIn struct {
-	Query string `json:"query,omitempty" jsonschema:"Optional case-insensitive filter on title or slug"`
+	Query       string `json:"query,omitempty" jsonschema:"Optional case-insensitive filter on title or slug"`
+	StarredOnly bool   `json:"starred_only,omitempty" jsonschema:"Only artifacts the user starred"`
 }
 
 type listOut struct {
@@ -191,13 +192,13 @@ func NewServer(svc *artifacts.Service, acc *members.Accounts, member bool) *mcp.
 			out, err := ops.Data(ctx, actorFrom(ctx, req), in.Slug)
 			return nil, out, err
 		})
-	listDesc := "List your artifacts, newest first, optionally filtered by title or slug."
+	listDesc := "List your artifacts, starred first then newest, optionally filtered by title or slug or to starred ones. `starred` shows the user's own stars; only the user stars or unstars, on the folio dashboard."
 	if !member {
-		listDesc = "List artifacts, newest first, optionally filtered by title or slug. Members' artifacts carry an owner handle (metadata only)."
+		listDesc = "List artifacts, starred first then newest, optionally filtered by title or slug or to starred ones. Members' artifacts carry an owner handle (metadata only). `starred` shows the user's own stars; only the user stars or unstars, on the folio dashboard."
 	}
 	mcp.AddTool(s, &mcp.Tool{Name: "list_artifacts", Description: listDesc},
 		func(ctx context.Context, req *mcp.CallToolRequest, in listIn) (*mcp.CallToolResult, listOut, error) {
-			out, err := ops.List(ctx, actorFrom(ctx, req), in.Query)
+			out, err := ops.List(ctx, actorFrom(ctx, req), in.Query, in.StarredOnly)
 			return nil, out, err
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "delete_artifact", Description: "Delete one of your artifacts and all its versions permanently."},

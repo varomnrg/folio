@@ -8,7 +8,9 @@
 <div class="search"><input type="search" name="q" value="{{.Query}}" placeholder="Search title or slug" aria-label="Search artifacts">
 {{if .Owner}}<input type="hidden" name="owner" value="{{.Owner}}">{{end}}
 <button type="submit" class="no-js">Search</button></div>
+{{template "starfilter" (dict "Starred" .OnlyStarred "Base" "/")}}
 </form>
+{{if .OnlyStarred}}<p class="summary">Showing starred artifacts · <a href="/">Show all</a></p>{{end}}
 {{if .Owner}}<p class="summary">Showing {{if eq .Owner "me"}}your artifacts{{else}}{{.Owner}}'s artifacts{{end}} · <a href="/">Show all</a></p>{{end}}
 {{if .Query}}<p class="summary">Matching “{{.Query}}” · <a href="/">Clear</a></p>{{end}}
 
@@ -18,12 +20,13 @@
 </section>{{end}}
 
 {{if .Rows}}
-<div class="list-head"><span class="grow">Artifact</span>{{if .Members}}<span class="col">Owner</span>{{end}}<span class="col">Updated</span><span class="col">Views (30d)</span><span class="side w95"></span></div>
+<div class="list-head"><span class="star-col" aria-hidden="true"></span><span class="grow">Artifact</span>{{if .Members}}<span class="col">Owner</span>{{end}}<span class="col">Updated</span><span class="col">Views (30d)</span><span class="side w95"></span></div>
 <div class="rows">
 {{range .Rows}}
-<div class="row{{if .Expired}} expired{{end}}">
+<div class="row{{if .Expired}} expired{{end}}{{if .Starred}} starred{{end}}">
+{{template "star" (dict "Slug" .Slug "Starred" .Starred "Action" (printf "/api/artifacts/%s" .Slug) "Back" $.Back)}}
 <div class="grow">{{if .Readable}}<a class="t" href="/a/{{.Slug}}/">{{.Title}}</a>{{else}}<a class="t" href="/manage/{{.Slug}}">{{.Title}}</a>{{end}}
-<div class="m">{{.Slug}} · v{{.Version}}{{if .HasPassword}} · password{{end}}{{if and $.Members .Owner}} · by {{.Owner}}{{if .Disabled}} (disabled){{end}}{{end}}</div></div>
+<div class="m">{{.Slug}} · v{{.Version}}{{if .HasPassword}} · password{{end}}{{if and $.Members .Owner}} · by {{.Owner}}{{if .Disabled}} (disabled){{end}}{{end}}{{if .Soon}} · <span class="soon">{{.Soon}}</span>{{end}}</div></div>
 {{if $.Members}}<span class="col">{{if .Owner}}<a href="/?owner={{.Owner}}">{{.Owner}}</a>{{else}}<a href="/?owner=me">you</a>{{end}}</span>{{end}}
 <span class="col" title="{{.UpdatedAt}}">{{.Ago}}</span>
 <span class="col">{{.Views}}</span>
@@ -47,6 +50,8 @@
 </div>
 {{end}}
 </div>
+{{else if .OnlyStarred}}
+<div class="empty"><h2>No starred artifacts</h2><p>Star an artifact to pin it to the top of your list.</p><a class="button" href="/">Show all</a></div>
 {{else if .Query}}
 <div class="empty"><h2>No matches</h2><p>Nothing matches “{{.Query}}”.</p><a class="button" href="/">Show all</a></div>
 {{else}}

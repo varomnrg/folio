@@ -152,6 +152,7 @@ func (a *App) PrivateHandler(baseURL string) http.Handler {
 	mux.HandleFunc("GET /{$}", d.index)
 	mux.HandleFunc("GET /manage/{slug}", d.detail)
 	mux.HandleFunc("GET /connect", d.connect)
+	mux.HandleFunc("GET /analytics", d.analytics)
 	mux.HandleFunc("POST /connect", d.sameOrigin(d.tokenAction))
 	mux.HandleFunc("POST /api/artifacts/{slug}", d.sameOrigin(d.action))
 	if a.membersOn() {

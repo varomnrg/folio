@@ -99,6 +99,9 @@ func (a *App) memberRoutes(mux *http.ServeMux, s surface, origin string) {
 	mux.HandleFunc("GET /me/tokens", m.signedIn(true, m.tokens))
 	mux.HandleFunc("POST /me/tokens", m.sameOrigin(m.signedIn(true, m.tokenAction)))
 	mux.HandleFunc("GET /me/shared", m.signedIn(false, m.shared))
+	// Stars: any signed-in user, on their own artifacts and those shared with them (D69).
+	mux.HandleFunc("POST /me/star/{slug}", m.sameOrigin(m.signedIn(false, m.star)))
+	mux.HandleFunc("GET /me/analytics", m.signedIn(true, m.analytics))
 	mux.HandleFunc("GET /me/settings", m.signedIn(false, m.settings))
 	mux.HandleFunc("POST /me/settings", m.sameOrigin(m.signedIn(false, m.settingsAction)))
 	if a.MemberMCP != nil {
@@ -265,14 +268,21 @@ func (m *member) dashboard(w http.ResponseWriter, r *http.Request, u store.User)
 		artifacts.Info
 		Ago   string
 		Views int
+		Soon  string
 	}
 	views := m.app.viewTotals(r)
+	stars, _ := m.app.Svc.Store.Starred(r.Context(), u.ID)
+	onlyStarred := r.URL.Query().Get("starred") == "1"
+	list = pinStarred(list, func(a store.Artifact) bool { return stars[a.Slug] }, onlyStarred)
 	rows := make([]row, 0, len(list))
 	for _, a := range list {
-		rows = append(rows, row{Info: m.memberInfo(a), Ago: ago(now, a.UpdatedAt), Views: views[a.Slug]})
+		info := m.memberInfo(a)
+		info.Starred = stars[a.Slug]
+		rows = append(rows, row{Info: info, Ago: ago(now, a.UpdatedAt), Views: views[a.Slug], Soon: expiresSoon(a, now)})
 	}
 	d := m.pageData(r, u, "Your artifacts", "artifacts")
 	d["Rows"], d["Used"], d["Quota"], d["Query"] = rows, used, u.QuotaBytes, r.URL.Query().Get("q")
+	d["OnlyStarred"], d["Back"] = onlyStarred, r.URL.RequestURI()
 	m.app.privatePage(w, http.StatusOK, "me", d)
 }
 
@@ -301,6 +311,11 @@ func (m *member) publish(w http.ResponseWriter, r *http.Request, u store.User) {
 		}
 	}
 	in := artifacts.PublishInput{Title: r.FormValue("title"), Slug: r.FormValue("slug")}
+	// Delete after: never by default (D69); only 7, 30 or 90 days are offered.
+	switch days, _ := strconv.Atoi(r.FormValue("days")); days {
+	case 7, 30, 90:
+		in.ExpiresInDays = days
+	}
 	if markdown {
 		in.Markdown = body
 	} else {
@@ -326,6 +341,8 @@ func (m *member) detail(w http.ResponseWriter, r *http.Request, u store.User) {
 	d["A"], d["Versions"], d["Shares"], d["ConfirmDelete"] = m.memberInfo(art), versions, shares, r.URL.Query().Get("confirm") == "delete"
 	d["Data"], _ = m.app.Svc.DataFor(r.Context(), members.ActorOf(u), art.Slug)
 	d["DataAction"] = "/me/a/" + art.Slug
+	d["Starred"] = m.app.Svc.Store.IsStarred(r.Context(), u.ID, art.Slug)
+	d["ExpiryNote"] = expiryNoteFor(art, m.app.now(), r.URL.Query().Get("kept") == "1")
 	m.app.addStats(r, art.Slug, d)
 	m.app.privatePage(w, http.StatusOK, "me_detail", d)
 }
@@ -459,9 +476,21 @@ func (m *member) tokenAction(w http.ResponseWriter, r *http.Request, u store.Use
 
 type sharedRow struct {
 	store.Shared
-	From string
-	Ago  string
-	Key  string
+	From    string
+	Ago     string
+	Key     string
+	Starred bool
+}
+
+func (m *member) star(w http.ResponseWriter, r *http.Request, u store.User) {
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	slug := r.PathValue("slug")
+	act := r.PostFormValue("action")
+	if act != "star" && act != "unstar" {
+		m.fail(w, errors.New("unknown action"))
+		return
+	}
+	m.app.starAction(w, r, members.ActorOf(u), slug, act == "star", "/me", func() { m.app.notFoundFor(w, m.s) })
 }
 
 func (m *member) shared(w http.ResponseWriter, r *http.Request, u store.User) {
@@ -470,10 +499,12 @@ func (m *member) shared(w http.ResponseWriter, r *http.Request, u store.User) {
 		m.fail(w, err)
 		return
 	}
+	stars, _ := m.app.Svc.Store.Starred(r.Context(), u.ID)
+	list = pinStarred(list, func(s store.Shared) bool { return stars[s.Slug] }, false)
 	rows := make([]sharedRow, 0, len(list))
 	for _, s := range list {
 		key := store.SenderKey(s.SenderID)
-		rows = append(rows, sharedRow{Shared: s, From: m.app.Accounts.SenderLabel(r.Context(), key), Ago: ago(m.app.now(), s.SharedAt), Key: key})
+		rows = append(rows, sharedRow{Shared: s, From: m.app.Accounts.SenderLabel(r.Context(), key), Ago: ago(m.app.now(), s.SharedAt), Key: key, Starred: stars[s.Slug]})
 	}
 	d := m.pageData(r, u, "Shared with me", "shared")
 	d["Rows"] = rows

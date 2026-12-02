@@ -44,7 +44,8 @@ type Info struct {
 	Locked       bool   `json:"locked_private,omitempty"`
 	ShareHistory bool   `json:"share_history,omitempty"`
 	Description  string `json:"description,omitempty"`
-	Format       string `json:"format"` // "html" or "markdown"
+	Format       string `json:"format"`  // "html" or "markdown"
+	Starred      bool   `json:"starred"` // by the caller; filled by the caller's surface
 }
 
 // InfoOf converts store metadata to Info.

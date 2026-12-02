@@ -4,6 +4,7 @@ geist@1.9.2 sha512-UU1x2q5Khob0+i4csFvXk1Ki4DePdu7xISuXyEcj1tzQMg64oN7Kbuy4e5z5Q
 lucide-static@1.84.0 sha512-nr7xSL04HGusrhcIsFeUrPN0uGQ0ZJFx3oTBZStMBSjszS0xOtI/sl1YrRH3iQ1MDPo+yrJZlAmk2u+4P3WvIQ==
 
 5d93ee62680bbec1abc5405c2658311f9396f6f9a821ef8551ec463887e600d4  ./fonts/GeistMono-Variable.woff2
+a67b87edffc004be0e4e84780180a625505aee0d68115467d9d5e6ceda27474e  ./icons/chart-column.svg
 23425b69db5191cd7ec2db952dd4fc322408d0744097e5f5b79472fa7a3345d3  ./icons/check.svg
 c448261e53c5ce75a4be123bce1f4d258304df551a923be91166c1b909776d5b  ./icons/copy.svg
 d8918f88589bffa2d74d5ed0120fbf95dde9f946b499ed14c69793bcf58a351a  ./icons/download.svg
@@ -17,6 +18,7 @@ b1ccc567bd0787f722ab885c7ee6a8cc9a4b1d8218933aee6ce8ee47e55cebba  ./icons/histor
 1623b39596c1a6854fc8296f9a84bbb6d653ef9e4de2a7247d2cee4e676ebfa3  ./icons/mail.svg
 add567c86dc1051d8234ab24f92aed6f9808163ed2be65ce2997a4284122f435  ./icons/plus.svg
 b7ad63f2fb4e86ec19563627c98c11d0b36fe56235a99e75372eef52b1966d7d  ./icons/search.svg
+82c46b131073345e938ce51ade7822ff57c2018455f3beba3da759ffd445f2a2  ./icons/star.svg
 7a37d8f478d8453c2e94d902974d070ece6e4faa13ccd6721857d47582c5e352  ./icons/trash-2.svg
 b07b337614b1b454f04d6028b2d87b6520b0a02a313fcb39fc1ee5e2396d2dae  ./icons/x.svg
 930853ee1daa68554d9e35c8a9175affb74f699fad9a5da6ee5ebe76379d9137  ./licenses/geist-LICENSE

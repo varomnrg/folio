@@ -16,7 +16,7 @@ packages=(
 )
 # ui-sdk entry points folio uses; their imports are followed to collect shared chunks.
 components=(alert-dialog toast switch menu tabs)
-icons=(copy trash-2 lock lock-open globe ellipsis external-link history search check x mail info plus download)
+icons=(copy trash-2 lock lock-open globe ellipsis external-link history search check x mail info plus download star chart-column)
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

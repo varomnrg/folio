@@ -293,6 +293,8 @@
   .i-info { --i: url("vendor/icons/info.svg"); }
   .i-download { --i: url("vendor/icons/download.svg"); }
   .i-plus { --i: url("vendor/icons/plus.svg"); }
+  .i-star { --i: url("vendor/icons/star.svg"); }
+  .i-chart-column { --i: url("vendor/icons/chart-column.svg"); }
 }
 
 /* Analytics: view chart. Bar heights are one of 21 classes (no inline styles). */
@@ -321,4 +323,27 @@
   .chart .day.h18 { height: 90%; }
   .chart .day.h19 { height: 95%; }
   .chart .day.h20 { height: 100%; }
+}
+
+/* Stars (personal; D69). The icon is a mask, so "on" fills a star-shaped background. */
+@layer folio {
+  .star-form { display: contents; }
+  .row .star-form button, .list-head .star-col { flex: none; width: var(--control-sm); }
+  button.star { color: var(--muted); }
+  button.star:hover { color: var(--ink); }
+  button.star.on { color: var(--warn, #b7791f); }
+  button.star.on .icon { -webkit-mask-image: var(--i); mask-image: var(--i); background: currentColor; box-shadow: inset 0 0 0 1rem currentColor; }
+  .title-row .star-form button { margin-right: calc(var(--s1) * -1); }
+  a.button.on, .button.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  .soon { color: var(--danger); }
+
+  /* Analytics overview */
+  .overview-tools { justify-content: space-between; }
+  .seg { display: inline-flex; gap: var(--s1); }
+  .owner-filter { align-items: flex-end; gap: var(--s2); }
+  .ov-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s3); margin-bottom: var(--s4); }
+  .ov-cards .big { font: 600 1.6rem/1.2 var(--mono); letter-spacing: -0.02em; margin-top: var(--s1); }
+  .ov-split { align-items: start; }
+  .ov-split .row .col { width: auto; }
+  @media (max-width: 640px) { .ov-cards { grid-template-columns: repeat(2, 1fr); } }
 }

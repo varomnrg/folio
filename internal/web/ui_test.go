@@ -56,7 +56,7 @@ func TestUI_S3_PrivatePagesLoadOnlyFirstPartyScript(t *testing.T) {
 		}
 		for _, m := range assetRef.FindAllStringSubmatch(r.body, -1) {
 			u := m[1]
-			if strings.HasPrefix(u, "/static/") || strings.HasPrefix(u, "/a/") || strings.HasPrefix(u, "/manage/") || u == "/" || u == "/users" || u == "/connect" || strings.HasPrefix(u, "/?owner=") || u == "raw" || u == "download" || strings.HasPrefix(u, "http://127.0.0.1") {
+			if strings.HasPrefix(u, "/static/") || strings.HasPrefix(u, "/a/") || strings.HasPrefix(u, "/manage/") || u == "/" || u == "/users" || u == "/connect" || u == "/analytics" || u == "/?starred=1" || strings.HasPrefix(u, "/?owner=") || u == "raw" || u == "download" || strings.HasPrefix(u, "http://127.0.0.1") {
 				continue
 			}
 			t.Fatalf("%s references %q", p, u)

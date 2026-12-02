@@ -108,7 +108,9 @@ func (o Ops) Get(ctx context.Context, actor artifacts.Actor, in GetIn) (GetOut, 
 	return out, nil
 }
 
-func (o Ops) List(ctx context.Context, actor artifacts.Actor, query string) (ListOut, error) {
+// List returns the actor's artifacts, starred first, with the actor's own stars marked. Agents
+// read stars; they never write them (D69).
+func (o Ops) List(ctx context.Context, actor artifacts.Actor, query string, starredOnly bool) (ListOut, error) {
 	owner := store.AllOwners
 	if !actor.IsOperator() {
 		owner = actor.UserID
@@ -117,10 +119,23 @@ func (o Ops) List(ctx context.Context, actor artifacts.Actor, query string) (Lis
 	if err != nil {
 		return ListOut{}, err
 	}
-	out := ListOut{Artifacts: make([]artifacts.Info, 0, len(list))}
-	for _, a := range list {
-		out.Artifacts = append(out.Artifacts, o.Svc.InfoOf(a))
+	stars, err := o.Svc.Store.Starred(ctx, actor.UserID)
+	if err != nil {
+		return ListOut{}, err
 	}
+	out := ListOut{Artifacts: make([]artifacts.Info, 0, len(list))}
+	var rest []artifacts.Info
+	for _, a := range list {
+		i := o.Svc.InfoOf(a)
+		i.Starred = stars[a.Slug]
+		switch {
+		case i.Starred:
+			out.Artifacts = append(out.Artifacts, i)
+		case !starredOnly:
+			rest = append(rest, i)
+		}
+	}
+	out.Artifacts = append(out.Artifacts, rest...)
 	return out, nil
 }
 

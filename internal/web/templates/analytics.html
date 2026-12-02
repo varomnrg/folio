@@ -1,0 +1,46 @@
+{{template "head" .}}
+<body>
+{{if .Operator}}{{template "opbar" .}}{{else}}{{template "mebar" .}}{{end}}
+<main class="page">
+<div class="title-row"><h1>Analytics</h1><span class="meta">last {{.O.Range}} days</span></div>
+<div class="toolbar overview-tools">
+<nav class="seg" aria-label="Range">{{range .Ranges}}<a class="button sm{{if .Current}} on{{else}} ghost{{end}}" href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Days}} days</a>{{end}}</nav>
+{{if .Operator}}{{if .Handles}}<form method="get" action="/analytics" class="inline owner-filter">
+<input type="hidden" name="days" value="{{.O.Range}}">
+<div class="field narrow"><label for="ov-owner">Owner</label><select id="ov-owner" name="owner">
+<option value=""{{if eq .Owner ""}} selected{{end}}>Everyone</option>
+<option value="me"{{if eq .Owner "me"}} selected{{end}}>You</option>
+{{range .Handles}}{{if .Handle}}<option value="{{.Handle}}"{{if eq $.Owner .Handle}} selected{{end}}>{{.Handle}}</option>{{end}}{{end}}
+</select></div><button type="submit">Show</button></form>{{end}}{{end}}
+</div>
+
+<section class="ov-cards">
+<div class="card tight"><div class="micro">Views</div><div class="big">{{.O.Views}}</div></div>
+<div class="card tight"><div class="micro">Visitors</div><div class="big">{{.O.Visitors}}</div></div>
+<div class="card tight"><div class="micro">Phone</div><div class="big">{{.O.Phone}}</div></div>
+<div class="card tight"><div class="micro">Desktop</div><div class="big">{{.O.Desktop}}</div></div>
+</section>
+
+<section class="section stats">
+<h2>Views per day</h2>
+<div class="chart" role="img" aria-label="Views per day, last {{.O.Range}} days">{{range .O.Days}}<span class="day h{{.Level}}" title="{{.Day}}: {{.Views}} views"></span>{{end}}</div>
+<div class="chart-axis small muted"><span>{{.O.Range}} days ago</span><span>today</span></div>
+</section>
+
+<div class="split ov-split">
+<section class="section">
+<h2>Top artifacts</h2>
+{{if .O.Top}}<div class="rows">{{range .O.Top}}
+<div class="row"><div class="grow"><a class="t" href="{{$.DetailBase}}{{.Slug}}">{{.Title}}</a><div class="m">{{.Slug}}{{if and $.Operator .Owner}} · by {{.Owner}}{{end}}</div></div><span class="col">{{.Views}} views</span></div>
+{{end}}</div>{{else}}<p class="muted small">No views in this period yet.</p>{{end}}
+</section>
+<section class="section">
+<h2>Top referrers</h2>
+{{if .O.Referrers}}<ul class="plain">{{range .O.Referrers}}<li>{{.Domain}} <span class="muted small">{{.Views}}</span></li>{{end}}</ul>{{else}}<p class="muted small">No referrers yet. Visits without a referrer count as direct.</p>{{end}}
+</section>
+</div>
+<p class="hint mt4">Counts only: no cookies and no stored IP addresses. Visitors are approximate and counted per page and day. Bots and link previews are not counted.</p>
+</main>
+{{template "toasts"}}
+</body>
+</html>
