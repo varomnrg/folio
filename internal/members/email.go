@@ -25,7 +25,7 @@ type letter struct {
 type unsub struct{ Label, URL string }
 
 const (
-	mono   = `ui-monospace,'SF Mono',Menlo,Consolas,monospace`
+	sans   = `Geist,-apple-system,system-ui,'Segoe UI',Roboto,sans-serif`
 	cInk   = "#111111"
 	cMuted = "#6f6f6a"
 	cLine  = "#e5e5df"
@@ -35,7 +35,7 @@ const (
 func (e letter) HTML() string {
 	esc := html.EscapeString
 	var b strings.Builder
-	b.WriteString(`<div style="background:` + cBg + `;padding:32px 12px;font-family:` + mono + `;font-size:14px;line-height:1.55;color:` + cInk + `">`)
+	b.WriteString(`<div style="background:` + cBg + `;padding:32px 12px;font-family:` + sans + `;font-size:14px;line-height:1.55;color:` + cInk + `">`)
 	b.WriteString(`<div style="max-width:480px;margin:0 auto;background:#ffffff;border:1px solid ` + cLine + `;border-radius:12px;padding:32px 24px;text-align:center">`)
 	b.WriteString(`<div style="font-weight:700;font-size:17px;letter-spacing:-0.03em;margin:0 0 24px">folio</div>`)
 	b.WriteString(`<h1 style="font-size:17px;font-weight:600;margin:0 0 8px">` + esc(e.Heading) + `</h1>`)
@@ -50,7 +50,7 @@ func (e letter) HTML() string {
 		}
 		b.WriteString(`</div>`)
 	}
-	b.WriteString(`<a href="` + esc(e.Link) + `" style="display:inline-block;padding:9px 18px;border-radius:8px;background:` + cInk + `;color:#fafaf7;text-decoration:none;font-weight:500">` + esc(e.Button) + `</a>`)
+	b.WriteString(`<a href="` + esc(e.Link) + `" style="display:inline-block;padding:9px 18px;border-radius:8px;background:#2f6fec;color:#ffffff;text-decoration:none;font-weight:500">` + esc(e.Button) + `</a>`)
 	if e.Extra != "" {
 		b.WriteString(`<p style="color:` + cMuted + `;font-size:12px;margin:16px 0 0;word-break:break-all">` + esc(e.Extra) + `</p>`)
 	}
