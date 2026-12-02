@@ -17,7 +17,7 @@ func TestS43_DesignSystemShell(t *testing.T) {
 	for p, want := range map[string]string{"/": "Artifacts", "/manage/x": "Artifacts", "/users": "Users", "/connect": "Connect"} {
 		r := get(t, e.private.URL+p)
 		m := currentTab.FindAllStringSubmatch(r.body, -1)
-		if !strings.Contains(r.body, `<aside class="side">`) || len(m) != 1 || m[0][2] != want {
+		if !strings.Contains(r.body, `<aside class="sidebar">`) || len(m) != 1 || m[0][2] != want {
 			t.Fatalf("operator %s: current tabs %v", p, m)
 		}
 		for _, name := range []string{">Artifacts<", ">Users", ">Connect<"} {

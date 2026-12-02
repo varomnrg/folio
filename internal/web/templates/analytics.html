@@ -1,6 +1,7 @@
 {{template "head" .}}
 <body>
-{{if .Operator}}{{template "shell" .}}{{else}}{{template "shell" .}}{{end}}
+{{template "shell" .}}
+<div class="topbar"><div class="crumbs"><b>Analytics</b></div></div>
 <main class="page">
 <div class="title-row"><h1>Analytics</h1><span class="meta">last {{.O.Range}} days</span></div>
 <div class="toolbar overview-tools">

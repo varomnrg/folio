@@ -299,8 +299,8 @@ func main() {
 				check(label+": no CSP violations or errors", len(issues) == 0, strings.Join(issues, "; "))
 				if pg.name == "landing" {
 					var signIn bool
-					must(label+" sign in", eval(&signIn, `!!document.querySelector('header a[href="/login"], header a[href="/me"]') && document.scripts.length === 0 && document.images.length === 4 && [...document.images].every(i => i.complete && i.naturalWidth > 0)`))
-					check(label+": Sign in link, no script, images loaded", signIn, "landing page content missing")
+					must(label+" sign in", eval(&signIn, `!!document.querySelector('header a[href="/login"], header a[href="/me"]') && document.scripts.length === 0 && (document.querySelector('h1') || {}).textContent === 'A page for whateveryour agent makes.' && document.images.length === 4 && [...document.images].every(i => i.complete && i.naturalWidth > 0)`))
+					check(label+": headline, Sign in link, no script, images loaded", signIn, "landing page content missing")
 				}
 				if size.name == "phone" {
 					check(label+": no horizontal overflow", !overflow, "page wider than the screen")
@@ -323,7 +323,7 @@ func main() {
 		eval(&themeRes, `(() => {
   const out = [];
   const scheme = () => getComputedStyle(document.documentElement).colorScheme;
-  const ts = document.querySelector("header [data-theme-switch]");
+  const ts = document.querySelector(".sidebar [data-theme-switch]");
   out.push(document.documentElement.dataset.theme === undefined && !!ts && !ts.hidden && ts.offsetParent !== null);
   document.querySelector('[data-theme-choice="dark"]').click();
   out.push(document.documentElement.dataset.theme === "dark" && scheme() === "dark" && localStorage.getItem("folio.theme") === "dark");

@@ -38,9 +38,9 @@
     --ink-4: light-dark(#9a9fa7, #62666d);
     /* The one accent. */
     --primary: #2f6fec;
-    --primary-hover: light-dark(#255dcc, #4f86f0);
+    --primary-hover: light-dark(#255dcc, #2a66e0);
     --on-primary: #ffffff;
-    --link: light-dark(#2f6fec, #6b9cf3);
+    --link: light-dark(#2563d9, #6b9cf3);
     --focus: color-mix(in oklab, #2f6fec 55%, transparent);
     /* Status */
     --success: light-dark(#1e8a39, #27a644);

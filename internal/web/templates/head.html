@@ -26,7 +26,7 @@
 {{/* Sidebar shell for signed-in pages. Operator input: .Tab, .Members, .UserCount, .Owners, .OnlyStarred.
      User input: .Tab, .Member, .User, .Unseen. Close it with {{template "shellend"}} after </main>. */}}
 {{define "shell"}}<div class="app">
-<aside class="side">
+<aside class="sidebar">
 {{if .User}}<a class="brand" href="{{if .Member}}/me{{else}}/me/shared{{end}}"><span class="mark"></span>folio</a>
 <nav class="nav" aria-label="Sections">
 {{if .Member}}<a href="/me"{{if eq .Tab "artifacts"}} aria-current="page"{{end}}>{{template "icon" "files"}}Artifacts</a>
