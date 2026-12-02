@@ -11,6 +11,18 @@ are stable within a major version.
   set up and use folio, filled in with that site's addresses. Linked from the landing and Connect
   pages.
 - `folio login URL` takes the URL as an argument (`--url` still works).
+- A **Public** filter next to All and Starred on the artifact lists (`?public=1`).
+
+### Changed
+- **New look** on every page folio draws: a near-black dark theme and a clean light theme, Geist
+  Sans for text and Geist Mono for slugs, links and code, and one blue accent for buttons, links,
+  focus, stars and charts. System, Light and Dark stay.
+- Navigation moves to a **sidebar** (a scrollable row on phones); every page keeps its address.
+  The operator's sidebar has shortcuts to each owner's artifacts.
+- **Artifact pages** show a preview of the page (only where you could already open it), settings
+  as rows, Saved data as a tab, and links, views and details in a side column.
+- The landing page, sign-in and message pages, Markdown documents, and emails use the new type and
+  colours. People's own pages are unchanged.
 
 ## 1.1.0 (2026-12-02)
 
