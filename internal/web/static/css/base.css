@@ -334,7 +334,9 @@
     .setrow { flex-direction: column; align-items: stretch; gap: var(--s2); }
     .setrow > .l { flex: none; }
     .setrow > .c { justify-content: flex-start; }
-    .setrow > .c input { width: 100%; }
+    .setrow > .c, .setrow > .c > form { width: 100%; }
+    .setrow > .c .inline { flex-direction: row; align-items: center; }
+    .setrow > .c input { width: auto; flex: 1; min-width: 0; }
     .link-field { flex-wrap: wrap; }
     .link-field > label { width: 100%; }
     .toolbar .search { max-width: none; flex-basis: 100%; }
