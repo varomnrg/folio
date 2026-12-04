@@ -4,7 +4,7 @@
 {{if .Private}}<a class="brand" href="/">folio</a><span class="sep">/</span>{{end}}
 <span class="title">{{.Heading}}</span>
 {{if .SharedBy}}<span class="by">Shared by {{.SharedBy}}</span>{{else if .By}}<span class="by hide-sm">by {{.By}}</span>{{end}}
-{{if and .Private (gt (len .Versions) 1)}}
+{{if and .Private .Versions (gt (len .Versions) 1)}}
 <ui-menu>
 <ui-menu-trigger><button type="button" class="ghost sm">{{template "icon" "history"}}v{{.Version}}{{if ne .Version .Current}} of {{.Current}}{{end}}</button></ui-menu-trigger>
 <ui-menu-content hidden>

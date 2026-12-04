@@ -67,6 +67,8 @@ func (a *App) renderWithHead(w http.ResponseWriter, status int, name string, dat
 	var b bytes.Buffer
 	if err := templates.ExecuteTemplate(&b, name+".html", data); err != nil {
 		a.Log.Error("render", "template", name, "err", err)
+		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		return
 	}
 	out := b.Bytes()
 	if extra != "" {

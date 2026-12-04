@@ -4,6 +4,15 @@ All notable changes. Versions follow [semantic versioning](https://semver.org/):
 `/api/v1` endpoints, CLI commands, MCP tools and parameters, `FOLIO_*` settings and the database
 are stable within a major version.
 
+## 1.2.1 (2026-12-04)
+
+### Fixed
+- Shared artifact viewers on the private site now render the full page when version history is
+  disabled, for both HTML and Markdown. History permissions are unchanged.
+- Template errors return a clean HTTP 500 instead of a truncated page with HTTP 200.
+- Require Go 1.27.4 for local and release builds, including the pinned Docker builder, to pick up
+  standard-library security fixes.
+
 ## 1.2.0 (unreleased)
 
 ### Added
