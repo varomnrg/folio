@@ -1,6 +1,6 @@
 module github.com/varomnrg/folio
 
-go 1.27
+go 1.27.4
 
 require (
 	github.com/alecthomas/chroma/v2 v2.27.0

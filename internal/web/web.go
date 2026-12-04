@@ -4,6 +4,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"embed"
 	"errors"
@@ -463,11 +464,15 @@ func (a *App) privatePage(w http.ResponseWriter, status int, name string, data m
 }
 
 func (a *App) render(w http.ResponseWriter, status int, name string, data any) {
+	var b bytes.Buffer
+	if err := templates.ExecuteTemplate(&b, name+".html", data); err != nil {
+		a.Log.Error("render", "template", name, "err", err)
+		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	if err := templates.ExecuteTemplate(w, name+".html", data); err != nil {
-		a.Log.Error("render", "template", name, "err", err)
-	}
+	w.Write(b.Bytes())
 }
 
 func humanSize(n int64) string {
