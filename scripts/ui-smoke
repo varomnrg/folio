@@ -36,5 +36,6 @@ pid=$!
 for _ in $(seq 50); do curl -fs -o /dev/null "http://$priv/" && break; sleep 0.1; done
 
 [ -n "$shots" ] && mkdir -p "$shots"
+(cd tools/uismoke && FOLIO_NAV_TEST_URL="http://$priv" FOLIO_NAV_TEST_TOKEN_FILE="$work/token" CHROME="$chrome" go test -run TestExternalNavigation -count=1 -v)
 (cd tools/uismoke && go run . -private "http://$priv" -public "http://$pub" \
   -token-file "$work/token" -log "$work/folio.log" -chrome "$chrome" ${shots:+-out "$(cd "$OLDPWD" && realpath "$shots")"})

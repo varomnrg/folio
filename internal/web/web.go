@@ -328,6 +328,7 @@ func (a *App) view(w http.ResponseWriter, r *http.Request, s surface, n int, raw
 			user, write := a.dataWriter(r, s, art, acc)
 			html = withDataScript(html, a.dataEndpoint(r, s, art.Slug), a.mintDataKey(art.Slug, write, user), write)
 		}
+		html = withNavigationScript(html)
 		w.Write(html)
 		return
 	}

@@ -4,6 +4,15 @@ All notable changes. Versions follow [semantic versioning](https://semver.org/):
 `/api/v1` endpoints, CLI commands, MCP tools and parameters, `FOLIO_*` settings and the database
 are stable within a major version.
 
+## 1.2.2 (2026-12-09)
+
+### Fixed
+- External HTTP(S) links in HTML and Markdown artifacts open in independent new tabs, without
+  an opener, instead of navigating the viewer iframe and being blocked by destination sites.
+  Existing artifacts work without republishing. Same-page anchors, download links, non-HTTP
+  schemes and modified clicks retain native behavior. External tabs do not inherit the artifact
+  sandbox; the artifact itself remains sandboxed without same-origin or top-navigation access.
+
 ## 1.2.1 (2026-12-04)
 
 ### Fixed
