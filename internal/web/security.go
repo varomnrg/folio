@@ -20,7 +20,7 @@ const (
 	publicPageCSP  = "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 	privatePageCSP = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 	// Artifact content runs in a sandbox with an opaque origin: never allow-same-origin.
-	sandboxFlags = "allow-scripts allow-popups allow-forms allow-modals allow-downloads"
+	sandboxFlags = "allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals allow-downloads"
 	rawCSP       = "sandbox " + sandboxFlags + "; frame-ancestors 'self'"
 )
 

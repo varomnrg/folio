@@ -118,6 +118,10 @@ var doctype = regexp.MustCompile(`(?i)^\s*<!doctype[^>]*>`)
 func withDataScript(doc []byte, endpoint, key string, write bool) []byte {
 	cfg, _ := json.Marshal(map[string]any{"u": endpoint, "k": key, "w": write}) // escapes < > &
 	script := []byte("<script>" + strings.Replace(dataScript, "__CFG__", string(cfg), 1) + "</script>")
+	return injectScript(doc, script)
+}
+
+func injectScript(doc, script []byte) []byte {
 	for _, re := range []*regexp.Regexp{headTag, htmlTag, doctype} {
 		if loc := re.FindIndex(doc); loc != nil {
 			out := make([]byte, 0, len(doc)+len(script))

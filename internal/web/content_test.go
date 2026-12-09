@@ -28,8 +28,8 @@ func TestS60_MarkdownRenders(t *testing.T) {
 			t.Fatalf("rendered document lacks %q", want)
 		}
 	}
-	if strings.Contains(r.body, "<script>") {
-		t.Fatal("a script tag reached the rendered Markdown document")
+	if strings.Count(r.body, "<script>") != 1 || strings.Contains(r.body, "<script>alert(1)") || !strings.Contains(r.body, "window.open(u.href") {
+		t.Fatal("Markdown must contain only folio's navigation script, not source scripts")
 	}
 	g := e.call("get_artifact", map[string]any{"slug": "trip-plan"})
 	if g["markdown"] != mdSample || !strings.Contains(g["html"].(string), "<table>") {
@@ -235,9 +235,9 @@ func TestS62_SavedDataWriters(t *testing.T) {
 	if _, _, w := dataKeyOf(t, nil, e.private.URL+"/a/op/raw"); !w {
 		t.Fatal("operator has no write key on their own artifact")
 	}
-	// Markdown documents get no script at all.
+	// Markdown gets navigation, but no saved-data script or authority.
 	e.call("publish_artifact", map[string]any{"markdown": "# M\n"})
-	if r := get(t, e.private.URL+"/a/m/raw"); r.status != 200 || strings.Contains(r.body, "<script") || strings.Contains(r.body, `"k":`) {
+	if r := get(t, e.private.URL+"/a/m/raw"); r.status != 200 || strings.Contains(r.body, "folio.data") || strings.Contains(r.body, `"k":`) {
 		t.Fatalf("Markdown document carries the data script: %d", r.status)
 	}
 }

@@ -403,8 +403,8 @@ func main() {
 	check("stars: a starred row is pinned first after reload", firstStarred == "yes", firstStarred)
 	var mdOK bool
 	must("markdown", chromedp.Navigate(*privateURL+"/a/smoke-md/raw"), settle,
-		eval(&mdOK, `!!document.querySelector("table") && !!document.querySelector("pre.chroma") && !document.querySelector("script")`))
-	check("markdown renders as a document without scripts", mdOK, "table, code or no-script check failed")
+		eval(&mdOK, `!!document.querySelector("table") && !!document.querySelector("pre.chroma") && [...document.scripts].some(s => s.textContent.includes("window.open(u.href"))`))
+	check("markdown renders as a document with external navigation", mdOK, "table, code or navigation check failed")
 
 	issues := p.take()
 	check("interactions: no CSP violations or errors", len(issues) == 0, strings.Join(issues, "; "))
